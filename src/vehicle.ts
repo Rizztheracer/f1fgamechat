@@ -1,7 +1,13 @@
 export class Vehicle {
   // A compact single-track model: longitudinal force, aero load, and a bicycle-model yaw response.
   x=0; z=0; heading=0; speed=0; yawRate=0; throttle=0; brake=0; rpm=1100; gear=1; progress=0; private previousProgress=0;
-  private readonly mass=798, power=745_000, maxBrake=24_000, drag=.78, downforce=4.8, wheelbase=3.6, maxSteer=.47;
+  private readonly mass=798;
+  private readonly power=745_000;
+  private readonly maxBrake=24_000;
+  private readonly drag=.78;
+  private readonly downforce=4.8;
+  private readonly wheelbase=3.6;
+  private readonly maxSteer=.47;
   step(dt:number,keys:Set<string>):boolean{
     this.throttle=+(keys.has('w')||keys.has('arrowup')); this.brake=+(keys.has('s')||keys.has('arrowdown'));
     const steer=(+(keys.has('d')||keys.has('arrowright')))-(+(keys.has('a')||keys.has('arrowleft')));
