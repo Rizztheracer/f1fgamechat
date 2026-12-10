@@ -11,7 +11,6 @@ export class Scene {
   private readonly roadPoints = 1100;
   private lastTime = performance.now();
   private readonly focus = new THREE.Vector3();
-  private readonly lookHelper = new THREE.Object3D();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -44,7 +43,9 @@ export class Scene {
     const target = position.clone().addScaledVector(forward, ahead).add(new THREE.Vector3(0, mode > 1 ? 1.25 : 0.9, 0));
     const now = performance.now(), blend = Math.min(1, Math.max(0.01, (now - this.lastTime) / 1000 * 4.4));
     this.camera.position.lerp(desired, blend); this.focus.lerp(target, blend);
-    this.lookHelper.position.copy(this.camera.position); this.lookHelper.lookAt(this.focus); this.camera.quaternion.slerp(this.lookHelper.quaternion, blend);
+    // Camera.lookAt uses the camera's -Z viewing axis. A plain Object3D helper
+    // looks along +Z, which reverses the view and makes the chase cam face back.
+    this.camera.lookAt(this.focus);
     this.lastTime = now; this.renderer.render(this.scene, this.camera);
   }
 
