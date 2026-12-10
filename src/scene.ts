@@ -5,11 +5,13 @@ import { trackCurve } from './track';
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(61, 1, 0.1, 1800);
-  cockpit = false;
+  readonly camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3000);
+  private cameraMode = 0;
   private readonly car = new THREE.Group();
-  private readonly roadPoints = 520;
+  private readonly roadPoints = 1100;
   private lastTime = performance.now();
+  private readonly focus = new THREE.Vector3();
+  private readonly lookHelper = new THREE.Object3D();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -20,7 +22,7 @@ export class Scene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.16;
     this.scene.background = new THREE.Color('#b7d1d0');
-    this.scene.fog = new THREE.Fog('#b7d1d0', 330, 1080);
+    this.scene.fog = new THREE.Fog('#b7d1d0', 520, 1850);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.position.set(0, 5, 15);
     this.camera.updateProjectionMatrix();
@@ -30,21 +32,25 @@ export class Scene {
     window.addEventListener('resize', () => this.resize());
   }
 
-  toggleCamera() { this.cockpit = !this.cockpit; }
+  get cockpit() { return this.cameraMode === 2; }
+  get cameraName() { return ['CHASE', 'FAR', 'COCKPIT', 'NOSE'][this.cameraMode]; }
+  toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 4; this.camera.fov = this.cameraMode === 2 ? 84 : this.cameraMode === 3 ? 76 : this.cameraMode === 1 ? 62 : 68; this.camera.updateProjectionMatrix(); }
   render(vehicle: Vehicle) {
     const pose = vehicle.pose, position = pose.position;
-    this.car.position.copy(position); this.car.position.y += 0.75; this.car.rotation.y = pose.heading;
-    const forward = pose.tangent;
-    const chase = this.cockpit ? 0.4 : 12.5, height = this.cockpit ? 2.0 : 5.4;
-    const target = position.clone().add(new THREE.Vector3(0, this.cockpit ? 1.35 : 1.0, 0));
-    const desired = position.clone().addScaledVector(forward, -chase).add(new THREE.Vector3(0, height - (this.cockpit ? 1.15 : 0), 0));
-    this.camera.position.lerp(desired, Math.min(1, (performance.now() - this.lastTime) / 1000 * 5.5));
-    this.lastTime = performance.now(); this.camera.lookAt(target); this.renderer.render(this.scene, this.camera);
+    this.car.position.copy(position); this.car.position.y += 0.48; this.car.rotation.y = pose.heading;
+    const forward = pose.tangent, mode = this.cameraMode;
+    const back = [15, 25, 0.42, -1.8][mode], height = [7.2, 11.5, 1.36, 1.12][mode], ahead = [21, 36, 54, 65][mode];
+    const desired = position.clone().addScaledVector(forward, -back).add(new THREE.Vector3(0, height, 0));
+    const target = position.clone().addScaledVector(forward, ahead).add(new THREE.Vector3(0, mode > 1 ? 1.25 : 0.9, 0));
+    const now = performance.now(), blend = Math.min(1, Math.max(0.01, (now - this.lastTime) / 1000 * 4.4));
+    this.camera.position.lerp(desired, blend); this.focus.lerp(target, blend);
+    this.lookHelper.position.copy(this.camera.position); this.lookHelper.lookAt(this.focus); this.camera.quaternion.slerp(this.lookHelper.quaternion, blend);
+    this.lastTime = now; this.renderer.render(this.scene, this.camera);
   }
 
   private resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4)); this.renderer.setSize(innerWidth, innerHeight, false); }
   private addGround() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), new THREE.MeshLambertMaterial({ color: '#82a958' }));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(4200, 4200), new THREE.MeshLambertMaterial({ color: '#82a958' }));
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.35; this.scene.add(ground);
     const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(38, 8, 6), new THREE.MeshBasicMaterial({ color: '#f4e8b6' })); sunDisk.position.set(-400, 260, -700); this.scene.add(sunDisk);
   }
@@ -64,13 +70,15 @@ export class Scene {
     const asphalt = new THREE.MeshLambertMaterial({ color: '#555a57', side: THREE.DoubleSide });
     const cream = new THREE.MeshLambertMaterial({ color: '#e1d9c3', side: THREE.DoubleSide });
     const red = new THREE.MeshLambertMaterial({ color: '#d85343', side: THREE.DoubleSide });
-    makeRibbon(10.2, -0.05, shoulder); makeRibbon(8.8, 0.015, asphalt);
-    makeRibbon(0.9, 0.03, cream, -7.8); makeRibbon(0.9, 0.03, cream, 7.8);
-    for (let i = 0; i < 100; i += 2) {
-      const t = i / 100, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
-      for (const side of [-1, 1]) { const curb = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.11, 1.35), i % 4 === 0 ? red : cream); curb.position.copy(center).addScaledVector(right, side * 7.75); curb.position.y = 0.09; curb.rotation.y = Math.atan2(tangent.x, tangent.z); this.scene.add(curb); }
+    makeRibbon(8.0, -0.05, shoulder); makeRibbon(6.6, 0.015, asphalt);
+    makeRibbon(0.12, 0.03, cream, -6.48); makeRibbon(0.12, 0.03, cream, 6.48);
+    for (let i = 0; i < 240; i++) {
+      const t = i / 240, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+      for (const side of [-1, 1]) { const curb = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 0.9), i % 2 === 0 ? red : cream); curb.position.copy(center).addScaledVector(right, side * 6.78); curb.position.y = 0.1; curb.rotation.y = Math.atan2(tangent.x, tangent.z); this.scene.add(curb); }
     }
-    const pit = new THREE.Mesh(new THREE.BoxGeometry(42, 0.25, 14), new THREE.MeshLambertMaterial({ color: '#d7d0b5' })); pit.position.set(-17, 0.08, -15); pit.rotation.y = -0.08; this.scene.add(pit);
+    const pit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 58), new THREE.MeshLambertMaterial({ color: '#c5bfa9' })); pit.position.set(-18, 0.05, -28); this.scene.add(pit);
+    const start = trackCurve.getPointAt(0), startTan = trackCurve.getTangentAt(0).normalize();
+    const line = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.035, 0.45), new THREE.MeshBasicMaterial({ color: '#f4f1e6' })); line.position.copy(start); line.position.y = 0.06; line.rotation.y = Math.atan2(startTan.x, startTan.z); this.scene.add(line);
   }
   private addScenery() {
     const group = new THREE.Group(), trunk = new THREE.CylinderGeometry(0.25, 0.38, 3, 5), crown = new THREE.ConeGeometry(2.2, 5.4, 5);
@@ -79,34 +87,57 @@ export class Scene {
     const trunks = new THREE.InstancedMesh(trunk, trunkMat, 180), crowns = crownMats.map(mat => new THREE.InstancedMesh(crown, mat, 180));
     const dummy = new THREE.Object3D(); let count = 0;
     for (let i = 0; i < 180; i++) {
-      const angle = i * 2.39996, radius = 38 + ((i * 73) % 280), x = Math.cos(angle) * radius + ((i * 19) % 90 - 45), z = Math.sin(angle) * radius + ((i * 47) % 100 - 50);
-      if (this.nearTrack(x, z, 22)) continue;
+      const t = ((i * 37) % 180) / 180, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+      const side = i % 2 ? 1 : -1, offset = 24 + ((i * 17) % 92), x = center.x + right.x * side * offset, z = center.z + right.z * side * offset;
       const scale = 0.7 + (i % 6) * 0.16;
       dummy.position.set(x, 1.2 * scale, z); dummy.scale.setScalar(scale); dummy.rotation.y = i * 0.7; dummy.updateMatrix(); trunks.setMatrixAt(count, dummy.matrix);
       dummy.position.y = 4.3 * scale; dummy.updateMatrix(); crowns[i % 3].setMatrixAt(count, dummy.matrix); count++;
     }
     trunks.count = count; group.add(trunks); crowns.forEach(mesh => { mesh.count = count; group.add(mesh); });
     const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#a69b77' }), 55);
-    for (let i = 0; i < 55; i++) { const angle = i * 2.4, radius = 34 + (i * 57) % 290; dummy.position.set(Math.cos(angle) * radius, -0.1, Math.sin(angle) * radius); dummy.scale.set(1.3 + i % 3, 0.45 + i % 4 * 0.14, 0.8 + i % 5 * 0.2); dummy.rotation.set(0, angle, 0); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); }
+    for (let i = 0; i < 55; i++) { const t = i / 55, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize(), side = i % 2 ? 1 : -1; dummy.position.set(center.x + right.x * side * (18 + i % 4 * 3), -0.1, center.z + right.z * side * (18 + i % 4 * 3)); dummy.scale.set(1.3 + i % 3, 0.45 + i % 4 * 0.14, 0.8 + i % 5 * 0.2); dummy.rotation.set(0, i * 2.4, 0); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); }
     group.add(rocks);
     for (let i = 0; i < 19; i++) { const side = i % 2 ? 1 : -1, p = trackCurve.getPointAt(i / 19), tan = trackCurve.getTangentAt(i / 19).normalize(), right = new THREE.Vector3(tan.z, 0, -tan.x).normalize(); const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.35), new THREE.MeshLambertMaterial({ color: '#d4d0bb' })); post.position.copy(p).addScaledVector(right, 14 * side); post.position.y = 1.15; group.add(post); }
     this.scene.add(group); this.addMountains();
   }
-  private nearTrack(x: number, z: number, clearance: number) { const p = new THREE.Vector3(); for (let i = 0; i < 180; i++) { trackCurve.getPointAt(i / 180, p); if (Math.hypot(p.x - x, p.z - z) < clearance) return true; } return false; }
   private addMountains() {
     const geo = new THREE.IcosahedronGeometry(1, 1), mats = ['#84957b', '#92a184', '#74866e'].map(color => new THREE.MeshLambertMaterial({ color, flatShading: true }));
-    for (let i = 0; i < 34; i++) { const a = i * 2 * Math.PI / 34, r = 390 + i % 4 * 65, mountain = new THREE.Mesh(geo, mats[i % mats.length]); mountain.position.set(Math.cos(a) * r, 42 + i % 7 * 12, Math.sin(a) * r); mountain.scale.set(60 + i % 5 * 18, 58 + i % 7 * 16, 42 + i % 4 * 12); this.scene.add(mountain); }
+    for (let i = 0; i < 34; i++) { const a = i * 2 * Math.PI / 34, r = 1250 + i % 4 * 135, mountain = new THREE.Mesh(geo, mats[i % mats.length]); mountain.position.set(Math.cos(a) * r, 95 + i % 7 * 19, Math.sin(a) * r); mountain.scale.set(95 + i % 5 * 24, 115 + i % 7 * 22, 75 + i % 4 * 18); this.scene.add(mountain); }
   }
   private makeCar() {
-    const red = new THREE.MeshStandardMaterial({ color: '#cf3f34', roughness: 0.78, flatShading: true }), dark = new THREE.MeshStandardMaterial({ color: '#202322', roughness: 0.9, flatShading: true }), carbon = new THREE.MeshStandardMaterial({ color: '#363a37', roughness: 1, flatShading: true }), gold = new THREE.MeshStandardMaterial({ color: '#e0bb45', roughness: 0.8 });
+    const red = new THREE.MeshStandardMaterial({ color: '#d83d32', roughness: 0.66, flatShading: true }), dark = new THREE.MeshStandardMaterial({ color: '#171b1b', roughness: 0.92, flatShading: true }), carbon = new THREE.MeshStandardMaterial({ color: '#303635', roughness: 0.95, flatShading: true }), gold = new THREE.MeshStandardMaterial({ color: '#e2bc48', roughness: 0.72, metalness: 0.28 }), white = new THREE.MeshStandardMaterial({ color: '#f0ead8', roughness: 0.7 });
     const mesh = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); this.car.add(m); return m; };
-    mesh(new THREE.BoxGeometry(1.65, 0.38, 4.6), red, 0, 0, 0);
-    mesh(new THREE.ConeGeometry(0.58, 2.5, 5), red, 0, 0.02, 2.7).rotation.x = Math.PI / 2;
-    mesh(new THREE.BoxGeometry(5.2, 0.12, 0.48), carbon, 0, 0.34, 3.55);
-    mesh(new THREE.BoxGeometry(4.5, 0.16, 0.34), carbon, 0, 0.52, -2.2);
-    mesh(new THREE.BoxGeometry(4.3, 0.14, 0.42), carbon, 0, 1.15, -2.15);
-    mesh(new THREE.BoxGeometry(0.46, 0.55, 0.88), dark, 0, 0.46, -0.18);
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.055, 5, 10, Math.PI), carbon); halo.position.set(0, 0.78, 0.15); halo.rotation.z = Math.PI; this.car.add(halo);
-    for (const x of [-1.1, 1.1]) for (const z of [-1.65, 1.55]) { const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.67, 0.67, 0.52, 8), dark); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, -0.08, z); this.car.add(wheel); const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.535, 6), gold); rim.rotation.z = Math.PI / 2; rim.position.copy(wheel.position); this.car.add(rim); }
+    const strut = (a: THREE.Vector3, b: THREE.Vector3, radius = 0.035) => { const d = b.clone().sub(a), rod = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.72, radius, d.length(), 5), carbon); rod.position.copy(a).add(b).multiplyScalar(0.5); rod.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); this.car.add(rod); };
+    // Low floor and narrow center spine give the body real open-wheel proportions.
+    mesh(new THREE.BoxGeometry(1.55, 0.16, 3.9), carbon, 0, -0.16, -0.05);
+    mesh(new THREE.BoxGeometry(0.72, 0.34, 2.45), red, 0, 0.02, -0.05);
+    const nose = mesh(new THREE.ConeGeometry(0.38, 2.3, 5), red, 0, 0.02, 2.25); nose.rotation.x = Math.PI / 2;
+    mesh(new THREE.BoxGeometry(0.72, 0.11, 0.92), red, 0, -0.015, 3.38);
+    // Sculpted sidepods sit between the exposed front and rear wheels.
+    for (const side of [-1, 1]) {
+      const pod = mesh(new THREE.BoxGeometry(0.78, 0.46, 1.55), red, side * 0.93, -0.01, -0.23); pod.rotation.y = side * -0.04;
+      mesh(new THREE.BoxGeometry(0.17, 0.3, 0.74), dark, side * 1.25, -0.005, -0.31);
+      mesh(new THREE.BoxGeometry(0.16, 0.17, 0.8), white, side * 1.02, 0.234, -0.29);
+    }
+    mesh(new THREE.BoxGeometry(0.46, 0.29, 0.73), dark, 0, 0.22, -0.35); // cockpit tub
+    mesh(new THREE.SphereGeometry(0.19, 7, 5), gold, 0, 0.47, -0.28); // helmet
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 5, 12, Math.PI), carbon); halo.position.set(0, 0.52, -0.25); halo.rotation.z = Math.PI; this.car.add(halo);
+    // Slim front and rear wings, with endplates and a raised rear element.
+    mesh(new THREE.BoxGeometry(2.08, 0.1, 0.4), carbon, 0, 0.05, 3.55);
+    mesh(new THREE.BoxGeometry(1.84, 0.1, 0.34), red, 0, 0.17, 3.49);
+    mesh(new THREE.BoxGeometry(1.92, 0.11, 0.4), carbon, 0, 0.34, -2.12);
+    mesh(new THREE.BoxGeometry(1.8, 0.1, 0.33), red, 0, 0.94, -2.08);
+    for (const side of [-1, 1]) {
+      mesh(new THREE.BoxGeometry(0.08, 0.48, 0.42), carbon, side * 0.97, 0.29, 3.54);
+      mesh(new THREE.BoxGeometry(0.08, 0.72, 0.38), red, side * 0.91, 0.62, -2.08);
+    }
+    for (const x of [-0.96, 0.96]) for (const z of [-1.45, 1.48]) {
+      const rear = z < 0, radius = rear ? 0.4 : 0.36, tireWidth = rear ? 0.36 : 0.29;
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tireWidth, 10), dark); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, -0.02, z); this.car.add(wheel);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, tireWidth + 0.012, 8), gold); rim.rotation.z = Math.PI / 2; rim.position.copy(wheel.position); this.car.add(rim);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, tireWidth + 0.025, 6), carbon); hub.rotation.z = Math.PI / 2; hub.position.copy(wheel.position); this.car.add(hub);
+      const attach = new THREE.Vector3(x * 0.45, 0.02, z + (rear ? 0.05 : -0.05)), axle = new THREE.Vector3(x * 0.92, -0.02, z);
+      strut(attach, axle); strut(new THREE.Vector3(x * 0.42, -0.12, z - 0.22), axle);
+    }
   }
 }
