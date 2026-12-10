@@ -83,17 +83,17 @@ export class Scene {
   private addScenery() {
     const group = new THREE.Group(), trunk = new THREE.CylinderGeometry(0.25, 0.38, 3, 5), crown = new THREE.ConeGeometry(2.2, 5.4, 5);
     const trunkMat = new THREE.MeshLambertMaterial({ color: '#685b3e' });
-    const crownMats = ['#3d7049', '#4f8050', '#668b4d'].map(color => new THREE.MeshLambertMaterial({ color }));
-    const trunks = new THREE.InstancedMesh(trunk, trunkMat, 180), crowns = crownMats.map(mat => new THREE.InstancedMesh(crown, mat, 180));
+    const trunks = new THREE.InstancedMesh(trunk, trunkMat, 180), crowns = new THREE.InstancedMesh(crown, new THREE.MeshLambertMaterial({ color: '#4f8050' }), 180);
+    const crownColors = ['#3d7049', '#4f8050', '#668b4d'].map(color => new THREE.Color(color));
     const dummy = new THREE.Object3D(); let count = 0;
     for (let i = 0; i < 180; i++) {
       const t = ((i * 37) % 180) / 180, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
       const side = i % 2 ? 1 : -1, offset = 24 + ((i * 17) % 92), x = center.x + right.x * side * offset, z = center.z + right.z * side * offset;
       const scale = 0.7 + (i % 6) * 0.16;
       dummy.position.set(x, 1.2 * scale, z); dummy.scale.setScalar(scale); dummy.rotation.y = i * 0.7; dummy.updateMatrix(); trunks.setMatrixAt(count, dummy.matrix);
-      dummy.position.y = 4.3 * scale; dummy.updateMatrix(); crowns[i % 3].setMatrixAt(count, dummy.matrix); count++;
+      dummy.position.y = 4.3 * scale; dummy.updateMatrix(); crowns.setMatrixAt(count, dummy.matrix); crowns.setColorAt(count, crownColors[i % crownColors.length]); count++;
     }
-    trunks.count = count; group.add(trunks); crowns.forEach(mesh => { mesh.count = count; group.add(mesh); });
+    trunks.count = count; crowns.count = count; group.add(trunks, crowns);
     const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#a69b77' }), 55);
     for (let i = 0; i < 55; i++) { const t = i / 55, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize(), side = i % 2 ? 1 : -1; dummy.position.set(center.x + right.x * side * (18 + i % 4 * 3), -0.1, center.z + right.z * side * (18 + i % 4 * 3)); dummy.scale.set(1.3 + i % 3, 0.45 + i % 4 * 0.14, 0.8 + i % 5 * 0.2); dummy.rotation.set(0, i * 2.4, 0); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); }
     group.add(rocks);
