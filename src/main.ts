@@ -12,7 +12,7 @@ app.innerHTML = `
     <div class="kicker"><span>01</span> &nbsp; FORMULA SERIES &nbsp;·&nbsp; PRACTICE</div>
     <h1>PROJECT<br><em>APEX</em></h1>
     <p class="intro">Find your line. Carry the speed.<br>Welcome to Monza.</p>
-    <div class="quick-stats"><div><strong>5.79</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>DRY</strong><span>TRACK</span></div></div>
+    <div class="quick-stats"><div><strong>${(trackLength / 1000).toFixed(2)}</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>DRY</strong><span>TRACK</span></div></div>
     <button class="play-button" id="drive"><span>DRIVE MONZA</span><b>↗</b></button>
     <div class="menu-actions"><button id="camera-btn">CAMERA <span>CHASE</span></button><button id="settings-btn">SETTINGS <span>LOW</span></button></div>
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
@@ -31,7 +31,7 @@ const fixed = 1 / 120;
 const $ = (id: string) => document.getElementById(id)!;
 const format = (seconds: number) => { const m = Math.floor(seconds / 60), s = seconds % 60; return `${String(m).padStart(2,'0')}:${s.toFixed(3).padStart(6,'0')}`; };
 const togglePause = () => { running = !running; $('menu').classList.toggle('hidden', running); $('hud').classList.toggle('active', running); $('toast').classList.toggle('show', !running && elapsed > 1); };
-const switchCamera = () => { scene.toggleCamera(); const label = $('camera-btn').querySelector('span')!; label.textContent = scene.cockpit ? 'COCKPIT' : 'CHASE'; };
+const switchCamera = () => { scene.toggleCamera(); const label = $('camera-btn').querySelector('span')!; label.textContent = scene.cameraName; };
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) event.preventDefault();
