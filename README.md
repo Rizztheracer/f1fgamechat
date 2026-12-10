@@ -1,6 +1,6 @@
 # PROJECT APEX
 
-A lightweight, browser-based Formula racing prototype. The current milestone is a single-player Monza-inspired practice session with a fixed-step vehicle model, chase/cockpit views, keyboard driving, and lap timing.
+A lightweight browser-based Formula racing game with a bright low-poly 3D circuit environment, procedural scenery, chase/cockpit cameras, a fixed-step driving model, and lap timing.
 
 ## Run locally
 
@@ -24,15 +24,14 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 
 ## Current scope and limitations
 
-This is the Phase 1 foundation. It uses a procedural low-detail perspective renderer and a custom bicycle-model style vehicle simulation. The track is a Monza-inspired loop scaffold, not a surveyed or fully accurate replica. Lap timing, basic aero/drag, steering response, and controls are implemented. The camera views and HUD are functional.
-
-Not yet implemented: accurate circuit survey data, tire slip/temperature/wear, suspension, AI, setup tuning, audio, endurance systems, accounts, persistence, multiplayer, controller support, telemetry comparison, and deployment. This prototype has no backend and does not claim online play. Graphics are intentionally kept lightweight; physics always uses the same 120 Hz fixed step.
+The current build is a playable Formula practice loop inspired by Monza. Its road shape is a custom approximation, not a surveyed circuit replica. The low-poly 3D scene uses Three.js with instanced trees, simple mountain meshes, lightweight lighting, and restrained post-processing. The vehicle model is intentionally simple; advanced tire slip, suspension, AI, setup tuning, audio, endurance systems, accounts, persistence, multiplayer, and telemetry comparison are not implemented. This is a single-player browser game and does not claim online play.
 
 ## Architecture
 
-- `src/vehicle.ts` — fixed-step car state and forces.
-- `src/scene.ts` — lightweight perspective track and car drawing.
-- `src/main.ts` — session loop, controls, HUD, and lap timing.
+- `src/track.ts` — reusable closed circuit path and vehicle pose lookup.
+- `src/vehicle.ts` — fixed-step car acceleration, braking, and steering.
+- `src/scene.ts` — Three.js track, low-poly environment, car model, and camera.
+- `src/main.ts` — session loop, controls, menu, HUD, and lap timing.
 - `src/style.css` — responsive motorsport HUD styling.
 
 ## Deploy to GitHub Pages
