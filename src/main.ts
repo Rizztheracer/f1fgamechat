@@ -1,7 +1,29 @@
 import './style.css';
 import { Scene } from './scene';
 import { Vehicle } from './vehicle';
-import { trackLength } from './track';
+import { trackCurve, trackLength } from './track';
+
+type SessionMode = 'menu' | 'countdown' | 'racing' | 'paused';
+
+const format = (seconds: number) => {
+  const safe = Math.max(0, seconds), minutes = Math.floor(safe / 60), rest = safe % 60;
+  return `${String(minutes).padStart(2, '0')}:${rest.toFixed(3).padStart(6, '0')}`;
+};
+const savedBest = () => {
+  try { const value = Number(localStorage.getItem('apex-best-lap')); return Number.isFinite(value) && value > 0 ? value : Infinity; }
+  catch { return Infinity; }
+};
+
+const mapSamples = Array.from({ length: 180 }, (_, i) => trackCurve.getPointAt(i / 180));
+const mapBounds = mapSamples.reduce((b, p) => ({ minX: Math.min(b.minX, p.x), maxX: Math.max(b.maxX, p.x), minZ: Math.min(b.minZ, p.z), maxZ: Math.max(b.maxZ, p.z) }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
+const toMap = (x: number, z: number) => ({
+  x: 8 + (x - mapBounds.minX) / (mapBounds.maxX - mapBounds.minX) * 164,
+  y: 8 + (mapBounds.maxZ - z) / (mapBounds.maxZ - mapBounds.minZ) * 84,
+});
+const trackPath = mapSamples.map((p, i) => {
+  const point = toMap(p.x, p.z);
+  return `${i ? 'L' : 'M'}${point.x.toFixed(1)},${point.y.toFixed(1)}`;
+}).join(' ') + ' Z';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 app.innerHTML = `
@@ -9,62 +31,133 @@ app.innerHTML = `
   <div class="shade"></div>
   <header class="topbar"><div class="brand"><span class="brand-icon">A</span><span>APEX<span class="brand-sub">MOTORSPORT</span></span></div><div class="track-chip"><i></i> MONZA <span>/</span> ITALY</div><button class="pause-btn" id="pause" aria-label="Pause race">Ⅱ</button></header>
   <section class="menu-card" id="menu">
-    <div class="kicker"><span>01</span> &nbsp; FORMULA SERIES &nbsp;·&nbsp; PRACTICE</div>
+    <div class="kicker"><span>01</span> &nbsp; FORMULA SERIES &nbsp;·&nbsp; TIME TRIAL</div>
     <h1>PROJECT<br><em>APEX</em></h1>
-    <p class="intro">Find your line. Carry the speed.<br>Welcome to Monza.</p>
-    <div class="quick-stats"><div><strong>${(trackLength / 1000).toFixed(2)}</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>DRY</strong><span>TRACK</span></div></div>
-    <button class="play-button" id="drive"><span>DRIVE MONZA</span><b>↗</b></button>
-    <div class="menu-actions"><button id="camera-btn">CAMERA <span>CHASE</span></button><button id="settings-btn">SETTINGS <span>LOW</span></button></div>
+    <p class="intro">Brake late. Find your line.<br>Make every lap count at Monza.</p>
+    <div class="quick-stats"><div><strong>${(trackLength / 1000).toFixed(2)}</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>SOLO</strong><span>TIME TRIAL</span></div></div>
+    <button class="play-button" id="drive"><span>START NEW SESSION</span><b>↗</b></button>
+    <div class="menu-actions"><button id="camera-btn">CAMERA <span>CHASE</span></button><button id="settings-btn">CONTROLS <span>WASD</span></button></div>
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
   </section>
-  <section class="notes-card"><div class="notes-head"><span>TRACK NOTES</span><b>ROUND 01</b></div><h2>TEMPLE OF<br>SPEED</h2><div class="note-row"><span>BEST TIME</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>PRACTICE</strong></div><div class="track-meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="corner-label">START / FINISH <span>·</span> CURVA GRANDE</div></section>
-  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> PRACTICE</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1000</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>R</kbd> RESET</div></section>
-  <div class="toast" id="toast">SESSION PAUSED</div>
-  <div class="settings-pop" id="settings"><b>DRIVING SETTINGS</b><span>GRAPHICS PRESET <strong>LOW</strong></span><span>ASSISTS <strong>OFF</strong></span><button id="close-settings">DONE</button></div>`;
+  <section class="notes-card"><div class="notes-head"><span>MONZA CIRCUIT</span><b>ROUND 01</b></div><div class="track-map-wrap"><svg class="track-map" viewBox="0 0 180 100" role="img" aria-label="Monza circuit map"><path class="map-shadow" d="${trackPath}"/><path class="map-line" d="${trackPath}"/><circle id="map-marker" r="3.2" cx="8" cy="8"/></svg></div><div class="note-row"><span>PERSONAL BEST</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>TIME TRIAL</strong></div><div class="corner-label">START / FINISH <span>·</span> CURVA GRANDE</div></section>
+  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1000</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE / REVERSE <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>ESC</kbd> PAUSE</div></section>
+  <div class="countdown" id="countdown" aria-live="assertive"></div>
+  <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
+  <div class="toast" id="toast">LAP COMPLETE</div>
+  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>R</strong> RESTART SESSION</span><button id="close-settings">GOT IT</button></div>
+  <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const scene = new Scene(canvas);
 const car = new Vehicle();
 const keys = new Set<string>();
-let previous = performance.now(), accumulator = 0, elapsed = 0, running = false, lap = 1, best = Infinity, lapStart = 0;
+let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 3;
+let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0;
 const fixed = 1 / 120;
 const $ = (id: string) => document.getElementById(id)!;
-const format = (seconds: number) => { const m = Math.floor(seconds / 60), s = seconds % 60; return `${String(m).padStart(2,'0')}:${s.toFixed(3).padStart(6,'0')}`; };
-const togglePause = () => { running = !running; $('menu').classList.toggle('hidden', running); $('hud').classList.toggle('active', running); $('toast').classList.toggle('show', !running && elapsed > 1); };
-const switchCamera = () => { scene.toggleCamera(); const label = $('camera-btn').querySelector('span')!; label.textContent = scene.cameraName; };
+const showBest = () => { $('best').textContent = Number.isFinite(best) ? format(best) : '—:—.———'; };
+showBest();
+
+function setMode(next: SessionMode) {
+  mode = next;
+  $('menu').classList.toggle('hidden', next !== 'menu');
+  $('hud').classList.toggle('active', next === 'countdown' || next === 'racing' || next === 'paused');
+  $('pause-overlay').classList.toggle('show', next === 'paused');
+  $('countdown').classList.toggle('show', next === 'countdown');
+  if (next === 'menu') $('settings').classList.remove('show');
+}
+function startSession() {
+  keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 3.2;
+  $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
+  setMode('countdown');
+}
+function pauseSession() {
+  if (mode === 'paused') { setMode(pausedMode); return; }
+  if (mode !== 'racing' && mode !== 'countdown') return;
+  pausedMode = mode; keys.clear(); setMode('paused');
+}
+function returnToGarage() { keys.clear(); car.reset(); setMode('menu'); }
+
+const switchCamera = () => {
+  scene.toggleCamera();
+  $('camera-btn').querySelector('span')!.textContent = scene.cameraName;
+};
 window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
-  if (['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)) event.preventDefault();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
   keys.add(key);
   if (!event.repeat && key === 'c') switchCamera();
-  if (!event.repeat && key === 'r') car.reset();
-  if (!event.repeat && key === 'escape') togglePause();
+  if (!event.repeat && key === 'r' && mode !== 'menu') startSession();
+  if (!event.repeat && key === 'escape') {
+    if (mode === 'paused') setMode(pausedMode);
+    else pauseSession();
+  }
 });
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
-$('drive').addEventListener('click', () => { running = true; $('menu').classList.add('hidden'); $('hud').classList.add('active'); $('toast').classList.remove('show'); });
-$('pause').addEventListener('click', togglePause);
+
+document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((button) => {
+  const key = button.dataset.key!;
+  const press = (event: PointerEvent) => { event.preventDefault(); button.setPointerCapture(event.pointerId); keys.add(key); button.classList.add('pressed'); };
+  const release = (event: PointerEvent) => { event.preventDefault(); keys.delete(key); button.classList.remove('pressed'); };
+  button.addEventListener('pointerdown', press);
+  button.addEventListener('pointerup', release);
+  button.addEventListener('pointercancel', release);
+  button.addEventListener('lostpointercapture', release);
+});
+
+$('drive').addEventListener('click', startSession);
+$('pause').addEventListener('click', pauseSession);
+$('resume').addEventListener('click', () => setMode(pausedMode));
+$('restart').addEventListener('click', startSession);
+$('return-menu').addEventListener('click', returnToGarage);
 $('camera-btn').addEventListener('click', switchCamera);
 $('settings-btn').addEventListener('click', () => $('settings').classList.add('show'));
 $('close-settings').addEventListener('click', () => $('settings').classList.remove('show'));
 
+function finishLap() {
+  const lapTime = elapsed - lapStart;
+  if (lapTime > 0 && lapTime < best) {
+    best = lapTime;
+    try { localStorage.setItem('apex-best-lap', String(best)); } catch { /* Storage may be unavailable in private browsing. */ }
+    showBest();
+  }
+  lap++;
+  lapStart = elapsed;
+  $('lap').textContent = String(lap).padStart(2, '0');
+  $('toast').textContent = `LAP ${String(lap - 1).padStart(2, '0')} · ${format(lapTime)}`;
+  $('toast').classList.add('show');
+  window.clearTimeout(toastTimeout);
+  toastTimeout = window.setTimeout(() => $('toast').classList.remove('show'), 2400);
+}
+
 function frame(now: number) {
   const dt = Math.min((now - previous) / 1000, 0.05); previous = now;
-  if (running) {
+  if (mode === 'countdown') {
+    countdownTime -= dt;
+    $('countdown').textContent = countdownTime > 0.2 ? String(Math.ceil(countdownTime)) : 'GO!';
+    if (countdownTime <= 0) setMode('racing');
+  } else if (mode === 'racing') {
     accumulator += dt;
     while (accumulator >= fixed) {
-      if (car.step(fixed, keys)) { const lapTime = elapsed - lapStart; $('best').textContent = format(Math.min(best, lapTime)); best = Math.min(best, lapTime); lap++; lapStart = elapsed; $('lap').textContent = String(lap).padStart(2, '0'); }
+      if (car.step(fixed, keys)) finishLap();
       elapsed += fixed; accumulator -= fixed;
     }
   }
+
   scene.render(car);
   $('time').textContent = format(elapsed - lapStart);
   $('speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).padStart(3, '0');
   $('gear').textContent = String(car.gear);
   $('rpm').textContent = String(Math.round(car.rpm)).padStart(4, '0');
   $('rpmbar').style.width = `${Math.min(car.rpm / 12_000 * 100, 100)}%`;
-  $('throttle').style.height = `${car.throttle * 100}%`; $('brake').style.height = `${car.brake * 100}%`;
-  const sector = Math.floor((car.distance / trackLength) * 3) + 1; $('sector').textContent = `SECTOR 0${Math.min(sector, 3)}`;
+  $('throttle').style.height = `${car.throttle * 100}%`;
+  $('brake').style.height = `${car.brake * 100}%`;
+  const sector = Math.floor((car.distance / trackLength) * 3) + 1;
+  $('sector').textContent = `SECTOR 0${Math.min(sector, 3)}`;
+  const marker = $('map-marker');
+  const markerPoint = toMap(car.pose.position.x, car.pose.position.z);
+  marker.setAttribute('cx', markerPoint.x.toFixed(1)); marker.setAttribute('cy', markerPoint.y.toFixed(1));
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
