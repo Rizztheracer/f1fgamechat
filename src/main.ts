@@ -53,7 +53,7 @@ const scene = new Scene(canvas);
 const car = new Vehicle();
 const sound = new EngineAudio();
 const keys = new Set<string>();
-let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 3;
+let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 3.8;
 let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0;
 const fixed = 1 / 120;
 const $ = (id: string) => document.getElementById(id)!;
@@ -69,7 +69,7 @@ function setMode(next: SessionMode) {
   if (next === 'menu') $('settings').classList.remove('show');
 }
 function startSession() {
-  sound.start(); keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 3.2;
+  sound.start(); keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 3.8;
   $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
   setMode('countdown');
 }
@@ -138,7 +138,7 @@ function frame(now: number) {
   const dt = Math.min((now - previous) / 1000, 0.05); previous = now;
   if (mode === 'countdown') {
     countdownTime -= dt;
-    $('countdown').textContent = countdownTime > 0.2 ? String(Math.ceil(countdownTime)) : 'GO!';
+    $('countdown').textContent = countdownTime > 0.8 ? String(Math.ceil(countdownTime - 0.8)) : 'GO!';
     if (countdownTime <= 0) setMode('racing');
   } else if (mode === 'racing') {
     accumulator += dt;
