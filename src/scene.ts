@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Vehicle } from './vehicle';
-import { trackCurve } from './track';
+import { getTerrainHeight, trackCurve } from './track';
 
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
@@ -51,8 +51,27 @@ export class Scene {
 
   private resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4)); this.renderer.setSize(innerWidth, innerHeight, false); }
   private addGround() {
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(4200, 4200), new THREE.MeshLambertMaterial({ color: '#82a958' }));
-    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.35; this.scene.add(ground);
+    const size = 4200, cells = 72, step = size / cells, positions: number[] = [], colors: number[] = [], indices: number[] = [];
+    const color = new THREE.Color();
+    for (let z = 0; z <= cells; z++) for (let x = 0; x <= cells; x++) {
+      const worldX = -size / 2 + x * step, worldZ = -size / 2 + z * step;
+      const height = getTerrainHeight(worldX, worldZ);
+      positions.push(worldX, height, worldZ);
+      const variation = Math.sin(x * 0.71 + z * 1.17) * 0.018;
+      color.setHSL(0.225 + variation, 0.34, Math.min(0.43, 0.30 + Math.max(0, height) * 0.0009 + variation));
+      colors.push(color.r, color.g, color.b);
+      if (x < cells && z < cells) {
+        const a = z * (cells + 1) + x, b = a + cells + 1;
+        indices.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const terrainGeometry = new THREE.BufferGeometry();
+    terrainGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    terrainGeometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    terrainGeometry.setIndex(indices); terrainGeometry.computeVertexNormals();
+    this.scene.add(new THREE.Mesh(terrainGeometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide })));
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshLambertMaterial({ color: '#657e4a' }));
+    ground.rotation.x = -Math.PI / 2; ground.position.y = -0.36; this.scene.add(ground);
     const sunDisk = new THREE.Mesh(new THREE.SphereGeometry(38, 8, 6), new THREE.MeshBasicMaterial({ color: '#f4e8b6' })); sunDisk.position.set(-400, 260, -700); this.scene.add(sunDisk);
   }
   private addCircuit() {
@@ -91,19 +110,20 @@ export class Scene {
       const t = ((i * 37) % 180) / 180, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
       const side = i % 2 ? 1 : -1, offset = 24 + ((i * 17) % 92), x = center.x + right.x * side * offset, z = center.z + right.z * side * offset;
       const scale = 0.7 + (i % 6) * 0.16;
-      dummy.position.set(x, 1.2 * scale, z); dummy.scale.setScalar(scale); dummy.rotation.y = i * 0.7; dummy.updateMatrix(); trunks.setMatrixAt(count, dummy.matrix);
-      dummy.position.y = 4.3 * scale; dummy.updateMatrix(); crowns.setMatrixAt(count, dummy.matrix); crowns.setColorAt(count, crownColors[i % crownColors.length]); count++;
+      const floor = getTerrainHeight(x, z);
+      dummy.position.set(x, floor + 1.5 * scale, z); dummy.scale.setScalar(scale); dummy.rotation.y = i * 0.7; dummy.updateMatrix(); trunks.setMatrixAt(count, dummy.matrix);
+      dummy.position.y = floor + 5 * scale; dummy.updateMatrix(); crowns.setMatrixAt(count, dummy.matrix); crowns.setColorAt(count, crownColors[i % crownColors.length]); count++;
     }
     trunks.count = count; crowns.count = count; group.add(trunks, crowns);
     const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#a69b77' }), 55);
-    for (let i = 0; i < 55; i++) { const t = i / 55, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize(), side = i % 2 ? 1 : -1; dummy.position.set(center.x + right.x * side * (18 + i % 4 * 3), -0.1, center.z + right.z * side * (18 + i % 4 * 3)); dummy.scale.set(1.3 + i % 3, 0.45 + i % 4 * 0.14, 0.8 + i % 5 * 0.2); dummy.rotation.set(0, i * 2.4, 0); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); }
+    for (let i = 0; i < 55; i++) { const t = i / 55, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize(), side = i % 2 ? 1 : -1, x = center.x + right.x * side * (18 + i % 4 * 3), z = center.z + right.z * side * (18 + i % 4 * 3); dummy.position.set(x, getTerrainHeight(x, z) + 0.3, z); dummy.scale.set(1.3 + i % 3, 0.45 + i % 4 * 0.14, 0.8 + i % 5 * 0.2); dummy.rotation.set(0, i * 2.4, 0); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); }
     group.add(rocks);
-    for (let i = 0; i < 19; i++) { const side = i % 2 ? 1 : -1, p = trackCurve.getPointAt(i / 19), tan = trackCurve.getTangentAt(i / 19).normalize(), right = new THREE.Vector3(tan.z, 0, -tan.x).normalize(); const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.35), new THREE.MeshLambertMaterial({ color: '#d4d0bb' })); post.position.copy(p).addScaledVector(right, 14 * side); post.position.y = 1.15; group.add(post); }
+    for (let i = 0; i < 19; i++) { const side = i % 2 ? 1 : -1, p = trackCurve.getPointAt(i / 19), tan = trackCurve.getTangentAt(i / 19).normalize(), right = new THREE.Vector3(tan.z, 0, -tan.x).normalize(); const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.35), new THREE.MeshLambertMaterial({ color: '#d4d0bb' })); post.position.copy(p).addScaledVector(right, 14 * side); post.position.y = getTerrainHeight(post.position.x, post.position.z) + 1.15; group.add(post); }
     this.scene.add(group); this.addMountains();
   }
   private addMountains() {
     const geo = new THREE.IcosahedronGeometry(1, 1), mats = ['#84957b', '#92a184', '#74866e'].map(color => new THREE.MeshLambertMaterial({ color, flatShading: true }));
-    for (let i = 0; i < 34; i++) { const a = i * 2 * Math.PI / 34, r = 1250 + i % 4 * 135, mountain = new THREE.Mesh(geo, mats[i % mats.length]); mountain.position.set(Math.cos(a) * r, 95 + i % 7 * 19, Math.sin(a) * r); mountain.scale.set(95 + i % 5 * 24, 115 + i % 7 * 22, 75 + i % 4 * 18); this.scene.add(mountain); }
+    for (let i = 0; i < 34; i++) { const a = i * 2 * Math.PI / 34, r = 1250 + i % 4 * 135, x = Math.cos(a) * r, z = Math.sin(a) * r, mountain = new THREE.Mesh(geo, mats[i % mats.length]); mountain.position.set(x, getTerrainHeight(x, z) + 95 + i % 7 * 19, z); mountain.scale.set(95 + i % 5 * 24, 115 + i % 7 * 22, 75 + i % 4 * 18); this.scene.add(mountain); }
   }
   private makeCar() {
     const red = new THREE.MeshStandardMaterial({ color: '#d83d32', roughness: 0.66, flatShading: true }), dark = new THREE.MeshStandardMaterial({ color: '#171b1b', roughness: 0.92, flatShading: true }), carbon = new THREE.MeshStandardMaterial({ color: '#303635', roughness: 0.95, flatShading: true }), gold = new THREE.MeshStandardMaterial({ color: '#e2bc48', roughness: 0.72, metalness: 0.28 }), white = new THREE.MeshStandardMaterial({ color: '#f0ead8', roughness: 0.7 });
