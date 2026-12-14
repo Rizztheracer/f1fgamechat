@@ -8,6 +8,13 @@ export class Scene {
   readonly camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3000);
   private cameraMode = 0;
   private readonly car = new THREE.Group();
+  private readonly frontWheels: THREE.Group[] = [];
+  private readonly tireSpins: Array<{ group: THREE.Group; radius: number }> = [];
+  private readonly brakeLights: THREE.Mesh[] = [];
+  private readonly skidMarks: THREE.InstancedMesh;
+  private readonly skidDummy = new THREE.Object3D();
+  private skidCursor = 0;
+  private skidTimer = 0;
   private readonly roadPoints = 1100;
   private lastTime = performance.now();
   private readonly focus = new THREE.Vector3();
@@ -28,6 +35,12 @@ export class Scene {
     this.scene.add(new THREE.HemisphereLight('#eff6db', '#73815a', 2.25));
     const sun = new THREE.DirectionalLight('#fff0cc', 2.1); sun.position.set(-130, 240, -120); this.scene.add(sun);
     this.addGround(); this.addCircuit(); this.addScenery(); this.makeCar(); this.scene.add(this.car);
+    this.skidMarks = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.13, 0.012, 2.2),
+      new THREE.MeshBasicMaterial({ color: '#222522', transparent: true, opacity: 0.42, depthWrite: false }),
+      300,
+    );
+    this.skidMarks.count = 0; this.scene.add(this.skidMarks);
     window.addEventListener('resize', () => this.resize());
   }
 
@@ -36,12 +49,30 @@ export class Scene {
   toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 4; this.camera.fov = this.cameraMode === 2 ? 84 : this.cameraMode === 3 ? 76 : this.cameraMode === 1 ? 62 : 68; this.camera.updateProjectionMatrix(); }
   render(vehicle: Vehicle) {
     const pose = vehicle.pose, position = pose.position;
+    const now = performance.now(), frameSeconds = Math.min((now - this.lastTime) / 1000, 0.05);
     this.car.position.copy(position); this.car.position.y += 0.48; this.car.rotation.y = pose.heading;
+    this.car.rotation.z = -vehicle.steering * 0.035;
+    this.frontWheels.forEach((wheel) => { wheel.rotation.y = vehicle.steering * 0.38; });
+    this.tireSpins.forEach(({ group, radius }) => { group.rotation.x -= vehicle.speed * frameSeconds / radius; });
+    this.brakeLights.forEach((light) => { (light.material as THREE.MeshStandardMaterial).emissiveIntensity = vehicle.brake ? 1.8 : 0.08; });
+    if (Math.abs(vehicle.lateral) < 7 && Math.abs(vehicle.speed) > 22 && Math.abs(vehicle.steering) > 0.58) {
+      this.skidTimer += frameSeconds;
+      if (this.skidTimer >= 0.085) {
+        this.skidTimer = 0;
+        const right = pose.right, rear = position.clone().addScaledVector(pose.tangent, -1.75);
+        for (const side of [-1, 1]) {
+          this.skidDummy.position.copy(rear).addScaledVector(right, side * 0.78);
+          this.skidDummy.position.y = 0.025; this.skidDummy.rotation.set(0, pose.heading, 0);
+          this.skidDummy.updateMatrix(); this.skidMarks.setMatrixAt(this.skidCursor % 300, this.skidDummy.matrix); this.skidCursor++;
+        }
+        this.skidMarks.count = Math.min(this.skidCursor, 300); this.skidMarks.instanceMatrix.needsUpdate = true;
+      }
+    } else this.skidTimer = 0;
     const forward = pose.tangent, mode = this.cameraMode;
     const back = [15, 25, 0.42, -1.8][mode], height = [7.2, 11.5, 1.36, 1.12][mode], ahead = [21, 36, 54, 65][mode];
     const desired = position.clone().addScaledVector(forward, -back).add(new THREE.Vector3(0, height, 0));
     const target = position.clone().addScaledVector(forward, ahead).add(new THREE.Vector3(0, mode > 1 ? 1.25 : 0.9, 0));
-    const now = performance.now(), blend = Math.min(1, Math.max(0.01, (now - this.lastTime) / 1000 * 4.4));
+    const blend = Math.min(1, Math.max(0.01, frameSeconds * 4.4));
     this.camera.position.lerp(desired, blend); this.focus.lerp(target, blend);
     // Camera.lookAt uses the camera's -Z viewing axis. A plain Object3D helper
     // looks along +Z, which reverses the view and makes the chase cam face back.
@@ -148,15 +179,20 @@ export class Scene {
     mesh(new THREE.BoxGeometry(1.84, 0.1, 0.34), red, 0, 0.17, 3.49);
     mesh(new THREE.BoxGeometry(1.92, 0.11, 0.4), carbon, 0, 0.34, -2.12);
     mesh(new THREE.BoxGeometry(1.8, 0.1, 0.33), red, 0, 0.94, -2.08);
+    const brakeMaterial = new THREE.MeshStandardMaterial({ color: '#7c211b', emissive: '#ff3020', emissiveIntensity: 0.08 });
+    for (const side of [-1, 1]) this.brakeLights.push(mesh(new THREE.BoxGeometry(0.16, 0.12, 0.06), brakeMaterial, side * 0.48, 0.18, -1.98));
     for (const side of [-1, 1]) {
       mesh(new THREE.BoxGeometry(0.08, 0.48, 0.42), carbon, side * 0.97, 0.29, 3.54);
       mesh(new THREE.BoxGeometry(0.08, 0.72, 0.38), red, side * 0.91, 0.62, -2.08);
     }
     for (const x of [-0.96, 0.96]) for (const z of [-1.45, 1.48]) {
       const rear = z < 0, radius = rear ? 0.4 : 0.36, tireWidth = rear ? 0.36 : 0.29;
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tireWidth, 10), dark); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, -0.02, z); this.car.add(wheel);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, tireWidth + 0.012, 8), gold); rim.rotation.z = Math.PI / 2; rim.position.copy(wheel.position); this.car.add(rim);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, tireWidth + 0.025, 6), carbon); hub.rotation.z = Math.PI / 2; hub.position.copy(wheel.position); this.car.add(hub);
+      const wheelMount = new THREE.Group(); wheelMount.position.set(x, -0.02, z); this.car.add(wheelMount);
+      const spin = new THREE.Group(); wheelMount.add(spin); this.tireSpins.push({ group: spin, radius });
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tireWidth, 10), dark); wheel.rotation.z = Math.PI / 2; spin.add(wheel);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, tireWidth + 0.012, 8), gold); rim.rotation.z = Math.PI / 2; spin.add(rim);
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, tireWidth + 0.025, 6), carbon); hub.rotation.z = Math.PI / 2; spin.add(hub);
+      if (!rear) this.frontWheels.push(wheelMount);
       const attach = new THREE.Vector3(x * 0.45, 0.02, z + (rear ? 0.05 : -0.05)), axle = new THREE.Vector3(x * 0.92, -0.02, z);
       strut(attach, axle); strut(new THREE.Vector3(x * 0.42, -0.12, z - 0.22), axle);
     }
