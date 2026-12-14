@@ -11,6 +11,8 @@ export class Scene {
   private readonly frontWheels: THREE.Group[] = [];
   private readonly tireSpins: Array<{ group: THREE.Group; radius: number }> = [];
   private readonly brakeLights: THREE.Mesh[] = [];
+  private readonly startLights: THREE.Mesh[] = [];
+  private readonly carShadow: THREE.Mesh;
   private readonly skidMarks: THREE.InstancedMesh;
   private readonly skidDummy = new THREE.Object3D();
   private skidCursor = 0;
@@ -34,6 +36,8 @@ export class Scene {
     this.camera.updateProjectionMatrix();
     this.scene.add(new THREE.HemisphereLight('#eff6db', '#73815a', 2.25));
     const sun = new THREE.DirectionalLight('#fff0cc', 2.1); sun.position.set(-130, 240, -120); this.scene.add(sun);
+    this.carShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#111610', transparent: true, opacity: 0.3, depthWrite: false }));
+    this.carShadow.rotation.x = -Math.PI / 2; this.carShadow.scale.set(1.4, 2.15, 1); this.scene.add(this.carShadow);
     this.addGround(); this.addCircuit(); this.addScenery(); this.makeCar(); this.scene.add(this.car);
     this.skidMarks = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.13, 0.012, 2.2),
@@ -47,9 +51,16 @@ export class Scene {
   get cockpit() { return this.cameraMode === 2; }
   get cameraName() { return ['CHASE', 'FAR', 'COCKPIT', 'NOSE'][this.cameraMode]; }
   toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 4; this.camera.fov = this.cameraMode === 2 ? 84 : this.cameraMode === 3 ? 76 : this.cameraMode === 1 ? 62 : 68; this.camera.updateProjectionMatrix(); }
+  setStartLights(countdown: number | null) {
+    this.startLights.forEach((light, i) => {
+      const material = light.material as THREE.MeshBasicMaterial;
+      material.color.set(countdown === null ? '#382b27' : countdown <= 0 ? '#50d878' : i < 6 - Math.ceil(countdown) ? '#f23b2f' : '#382b27');
+    });
+  }
   render(vehicle: Vehicle) {
     const pose = vehicle.pose, position = pose.position;
     const now = performance.now(), frameSeconds = Math.min((now - this.lastTime) / 1000, 0.05);
+    this.carShadow.position.set(position.x, position.y + 0.024, position.z);
     this.car.position.copy(position); this.car.position.y += 0.48; this.car.rotation.y = pose.heading;
     this.car.rotation.z = -vehicle.steering * 0.035;
     this.frontWheels.forEach((wheel) => { wheel.rotation.y = vehicle.steering * 0.38; });
@@ -130,6 +141,23 @@ export class Scene {
     const pit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 58), new THREE.MeshLambertMaterial({ color: '#c5bfa9' })); pit.position.set(-18, 0.05, -28); this.scene.add(pit);
     const start = trackCurve.getPointAt(0), startTan = trackCurve.getTangentAt(0).normalize();
     const line = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.035, 0.45), new THREE.MeshBasicMaterial({ color: '#f4f1e6' })); line.position.copy(start); line.position.y = 0.06; line.rotation.y = Math.atan2(startTan.x, startTan.z); this.scene.add(line);
+    const gantry = new THREE.Group();
+    const structure = new THREE.MeshStandardMaterial({ color: '#202622', roughness: 0.82, flatShading: true });
+    for (const side of [-1, 1]) { const column = new THREE.Mesh(new THREE.BoxGeometry(0.55, 7, 0.55), structure); column.position.set(side * 7.2, 3.35, 0); gantry.add(column); }
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(15.4, 0.72, 0.72), structure); beam.position.y = 6.75; gantry.add(beam);
+    const signCanvas = document.createElement('canvas'); signCanvas.width = 768; signCanvas.height = 96;
+    const context = signCanvas.getContext('2d');
+    if (context) {
+      context.fillStyle = '#17201c'; context.fillRect(0, 0, signCanvas.width, signCanvas.height);
+      context.fillStyle = '#edbf42'; context.fillRect(0, 0, signCanvas.width, 7);
+      context.font = '800 48px Arial'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#f6f1df';
+      context.fillText('PROJECT APEX   •   MONZA', signCanvas.width / 2, 54);
+    }
+    const signTexture = new THREE.CanvasTexture(signCanvas); signTexture.colorSpace = THREE.SRGBColorSpace;
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 0.55), new THREE.MeshBasicMaterial({ map: signTexture, side: THREE.DoubleSide }));
+    sign.position.set(0, 5.6, 0.38); gantry.add(sign);
+    for (let i = 0; i < 5; i++) { const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), new THREE.MeshBasicMaterial({ color: '#382b27' })); lamp.position.set((i - 2) * 0.65, 6.72, 0.5); gantry.add(lamp); this.startLights.push(lamp); }
+    gantry.position.set(start.x, getTerrainHeight(start.x, start.z), start.z); gantry.rotation.y = Math.atan2(startTan.x, startTan.z); this.scene.add(gantry);
   }
   private addScenery() {
     const group = new THREE.Group(), trunk = new THREE.CylinderGeometry(0.25, 0.38, 3, 5), crown = new THREE.ConeGeometry(2.2, 5.4, 5);
