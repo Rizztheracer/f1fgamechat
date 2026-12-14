@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { trackCurve, trackLength } from './track';
+import { getTerrainHeight, trackCurve, trackLength } from './track';
 
 export class Vehicle {
   distance = 0;
@@ -12,6 +12,7 @@ export class Vehicle {
   private steer = 0;
   private heading: number;
   private readonly position: THREE.Vector3;
+  private nearestTrackDistance = 0;
   private readonly trackSamples = Array.from({ length: 256 }, (_, i) => trackCurve.getPointAt(i / 256));
   private readonly mass = 798;
   private readonly power = 745_000;
@@ -41,7 +42,7 @@ export class Vehicle {
 
     // Steering rotates the car only while the player holds a direction.
     // Position then advances along that heading, independent of the circuit path.
-    const turnRate = this.steer * Math.min(Math.abs(this.speed) * 0.022, 1.25) * Math.sign(this.speed);
+    const turnRate = this.steer * Math.min(Math.abs(this.speed) * 0.1, 1.15) * Math.sign(this.speed);
     this.heading += turnRate * dt;
     this.position.x += Math.sin(this.heading) * this.speed * dt;
     this.position.z += Math.cos(this.heading) * this.speed * dt;
@@ -84,10 +85,12 @@ export class Vehicle {
     const tangent = trackCurve.getTangentAt(bestT).normalize();
     const rightX = tangent.z, rightZ = -tangent.x;
     this.distance = bestT * trackLength;
+    this.nearestTrackDistance = Math.sqrt(bestSq);
     this.lateral = (this.position.x - center.x) * rightX + (this.position.z - center.z) * rightZ;
   }
 
   get pose() {
+    this.position.y = this.nearestTrackDistance < 11 ? 0 : getTerrainHeight(this.position.x, this.position.z);
     const tangent = new THREE.Vector3(Math.sin(this.heading), 0, Math.cos(this.heading));
     return { position: this.position, tangent, heading: this.heading, right: new THREE.Vector3(tangent.z, 0, -tangent.x) };
   }
@@ -97,6 +100,6 @@ export class Vehicle {
     const tangent = trackCurve.getTangentAt(0).normalize();
     this.position.copy(start);
     this.heading = Math.atan2(tangent.x, tangent.z);
-    this.distance = 0; this.lateral = 0; this.speed = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.gear = 1; this.rpm = 1100;
+    this.distance = 0; this.lateral = 0; this.nearestTrackDistance = 0; this.speed = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.gear = 1; this.rpm = 1100;
   }
 }
