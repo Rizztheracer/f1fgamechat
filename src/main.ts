@@ -5,6 +5,7 @@ import { EngineAudio } from './audio';
 import { trackCurve, trackLength } from './track';
 
 type SessionMode = 'menu' | 'countdown' | 'racing' | 'paused';
+type GhostSample = { time: number; x: number; y: number; z: number; heading: number };
 
 const format = (seconds: number) => {
   const safe = Math.max(0, seconds), minutes = Math.floor(safe / 60), rest = safe % 60;
@@ -41,11 +42,11 @@ app.innerHTML = `
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
   </section>
   <section class="notes-card"><div class="notes-head"><span>MONZA CIRCUIT</span><b>ROUND 01</b></div><div class="track-map-wrap"><svg class="track-map" viewBox="0 0 180 100" role="img" aria-label="Monza circuit map"><path class="map-shadow" d="${trackPath}"/><path class="map-line" d="${trackPath}"/><circle id="map-marker" r="3.2" cx="8" cy="8"/></svg></div><div class="note-row"><span>PERSONAL BEST</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>TIME TRIAL</strong></div><div class="corner-label">START / FINISH <span>·</span> CURVA GRANDE</div></section>
-  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1000</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE / REVERSE <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>ESC</kbd> PAUSE</div></section>
+  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1000</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE / REVERSE <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST <span>·</span> <kbd>ESC</kbd> PAUSE</div></section>
   <div class="countdown" id="countdown" aria-live="assertive"></div>
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
-  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
+  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
@@ -55,6 +56,12 @@ const sound = new EngineAudio();
 const keys = new Set<string>();
 let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 5.8;
 let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0;
+let activeTrace: GhostSample[] = [], traceSampledAt = 0, ghostIndex = 0, ghostEnabled = true;
+let bestTrace: GhostSample[] = [];
+try {
+  const stored = JSON.parse(localStorage.getItem('apex-best-ghost') || '[]') as unknown;
+  if (Array.isArray(stored) && stored.every((p) => p && Number.isFinite(p.time) && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) && Number.isFinite(p.heading))) bestTrace = stored as GhostSample[];
+} catch { bestTrace = []; }
 const fixed = 1 / 120;
 const $ = (id: string) => document.getElementById(id)!;
 const showBest = () => { $('best').textContent = Number.isFinite(best) ? format(best) : '—:—.———'; };
@@ -69,7 +76,7 @@ function setMode(next: SessionMode) {
   if (next === 'menu') $('settings').classList.remove('show');
 }
 function startSession() {
-  sound.start(); keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8;
+  sound.start(); keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
   $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
   setMode('countdown');
 }
@@ -89,6 +96,7 @@ window.addEventListener('keydown', (event) => {
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
   keys.add(key);
   if (!event.repeat && key === 'c') switchCamera();
+  if (!event.repeat && key === 'g') ghostEnabled = !ghostEnabled;
   if (!event.repeat && key === 'r' && mode !== 'menu') startSession();
   if (!event.repeat && key === 'escape') {
     if (mode === 'paused') setMode(pausedMode);
@@ -122,11 +130,13 @@ function finishLap() {
   const lapTime = elapsed - lapStart;
   if (lapTime > 0 && lapTime < best) {
     best = lapTime;
-    try { localStorage.setItem('apex-best-lap', String(best)); } catch { /* Storage may be unavailable in private browsing. */ }
+    bestTrace = activeTrace.slice();
+    try { localStorage.setItem('apex-best-lap', String(best)); localStorage.setItem('apex-best-ghost', JSON.stringify(bestTrace)); } catch { /* Storage may be unavailable in private browsing. */ }
     showBest();
   }
   lap++;
   lapStart = elapsed;
+  activeTrace = [{ ...sampleCar(0) }]; traceSampledAt = 0; ghostIndex = 0;
   $('lap').textContent = String(lap).padStart(2, '0');
   $('toast').textContent = `LAP ${String(lap - 1).padStart(2, '0')} · ${format(lapTime)}`;
   $('toast').classList.add('show');
@@ -134,21 +144,42 @@ function finishLap() {
   toastTimeout = window.setTimeout(() => $('toast').classList.remove('show'), 2400);
 }
 
+function sampleCar(time: number): GhostSample {
+  const pose = car.pose;
+  return { time, x: pose.position.x, y: pose.position.y, z: pose.position.z, heading: pose.heading };
+}
+
+function updateGhost() {
+  if (mode !== 'racing' || !ghostEnabled || bestTrace.length < 2) { scene.setGhostPose(null); return; }
+  const time = elapsed - lapStart;
+  if (time > bestTrace[bestTrace.length - 1].time) { scene.setGhostPose(null); return; }
+  while (ghostIndex + 1 < bestTrace.length && bestTrace[ghostIndex + 1].time < time) ghostIndex++;
+  const a = bestTrace[ghostIndex], b = bestTrace[Math.min(ghostIndex + 1, bestTrace.length - 1)];
+  const amount = Math.max(0, Math.min(1, (time - a.time) / Math.max(0.001, b.time - a.time)));
+  const headingDelta = Math.atan2(Math.sin(b.heading - a.heading), Math.cos(b.heading - a.heading));
+  scene.setGhostPose({ x: a.x + (b.x - a.x) * amount, y: a.y + (b.y - a.y) * amount, z: a.z + (b.z - a.z) * amount, heading: a.heading + headingDelta * amount });
+}
+
 function frame(now: number) {
   const dt = Math.min((now - previous) / 1000, 0.05); previous = now;
   if (mode === 'countdown') {
     countdownTime -= dt;
     $('countdown').textContent = countdownTime > 0.8 ? String(Math.ceil(countdownTime - 0.8)) : 'GO!';
-    if (countdownTime <= 0) setMode('racing');
+    if (countdownTime <= 0) { setMode('racing'); activeTrace = [{ ...sampleCar(0) }]; traceSampledAt = 0; }
   } else if (mode === 'racing') {
     accumulator += dt;
     while (accumulator >= fixed) {
-      if (car.step(fixed, keys)) finishLap();
-      elapsed += fixed; accumulator -= fixed;
+      const crossedLine = car.step(fixed, keys);
+      elapsed += fixed;
+      const lapElapsed = elapsed - lapStart;
+      if (lapElapsed - traceSampledAt >= 0.1 || crossedLine) { activeTrace.push(sampleCar(lapElapsed)); traceSampledAt = lapElapsed; }
+      if (crossedLine) finishLap();
+      accumulator -= fixed;
     }
   }
 
   scene.setStartLights(mode === 'countdown' ? (countdownTime > 0.8 ? Math.ceil(countdownTime - 0.8) : 0) : null);
+  updateGhost();
   scene.render(car);
   $('time').textContent = format(elapsed - lapStart);
   $('speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).padStart(3, '0');
