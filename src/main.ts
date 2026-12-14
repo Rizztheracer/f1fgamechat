@@ -1,6 +1,7 @@
 import './style.css';
 import { Scene } from './scene';
 import { Vehicle } from './vehicle';
+import { EngineAudio } from './audio';
 import { trackCurve, trackLength } from './track';
 
 type SessionMode = 'menu' | 'countdown' | 'racing' | 'paused';
@@ -44,12 +45,13 @@ app.innerHTML = `
   <div class="countdown" id="countdown" aria-live="assertive"></div>
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
-  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>R</strong> RESTART SESSION</span><button id="close-settings">GOT IT</button></div>
+  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const scene = new Scene(canvas);
 const car = new Vehicle();
+const sound = new EngineAudio();
 const keys = new Set<string>();
 let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 3;
 let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0;
@@ -67,7 +69,7 @@ function setMode(next: SessionMode) {
   if (next === 'menu') $('settings').classList.remove('show');
 }
 function startSession() {
-  keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 3.2;
+  sound.start(); keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 3.2;
   $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
   setMode('countdown');
 }
@@ -114,6 +116,7 @@ $('return-menu').addEventListener('click', returnToGarage);
 $('camera-btn').addEventListener('click', switchCamera);
 $('settings-btn').addEventListener('click', () => $('settings').classList.add('show'));
 $('close-settings').addEventListener('click', () => $('settings').classList.remove('show'));
+$('sound-toggle').addEventListener('click', () => { const enabled = sound.toggle(); $('sound-toggle').textContent = `ENGINE SOUND: ${enabled ? 'ON' : 'OFF'}`; });
 
 function finishLap() {
   const lapTime = elapsed - lapStart;
@@ -158,6 +161,7 @@ function frame(now: number) {
   const marker = $('map-marker');
   const markerPoint = toMap(car.pose.position.x, car.pose.position.z);
   marker.setAttribute('cx', markerPoint.x.toFixed(1)); marker.setAttribute('cy', markerPoint.y.toFixed(1));
+  sound.update(car.rpm, car.speed, car.throttle, mode === 'countdown' || mode === 'racing');
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
