@@ -8,6 +8,7 @@ export class Scene {
   readonly camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3000);
   private cameraMode = 0;
   private readonly car = new THREE.Group();
+  private readonly ghostCar: THREE.Group;
   private readonly frontWheels: THREE.Group[] = [];
   private readonly tireSpins: Array<{ group: THREE.Group; radius: number }> = [];
   private readonly brakeLights: THREE.Mesh[] = [];
@@ -39,6 +40,10 @@ export class Scene {
     this.carShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#111610', transparent: true, opacity: 0.3, depthWrite: false }));
     this.carShadow.rotation.x = -Math.PI / 2; this.carShadow.scale.set(1.4, 2.15, 1); this.scene.add(this.carShadow);
     this.addGround(); this.addCircuit(); this.addScenery(); this.makeCar(); this.scene.add(this.car);
+    this.ghostCar = this.car.clone(true);
+    const ghostMaterial = new THREE.MeshBasicMaterial({ color: '#55e1dc', transparent: true, opacity: 0.32, depthWrite: false });
+    this.ghostCar.traverse((object) => { if (object instanceof THREE.Mesh) object.material = ghostMaterial; });
+    this.ghostCar.visible = false; this.scene.add(this.ghostCar);
     this.skidMarks = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.13, 0.012, 2.2),
       new THREE.MeshBasicMaterial({ color: '#222522', transparent: true, opacity: 0.42, depthWrite: false }),
@@ -56,6 +61,12 @@ export class Scene {
       const material = light.material as THREE.MeshBasicMaterial;
       material.color.set(countdown === null ? '#382b27' : countdown <= 0 ? '#50d878' : i < 6 - Math.ceil(countdown) ? '#f23b2f' : '#382b27');
     });
+  }
+  setGhostPose(pose: { x: number; y: number; z: number; heading: number } | null) {
+    if (!pose) { this.ghostCar.visible = false; return; }
+    this.ghostCar.visible = true;
+    this.ghostCar.position.set(pose.x, pose.y + 0.48, pose.z);
+    this.ghostCar.rotation.y = pose.heading;
   }
   render(vehicle: Vehicle) {
     const pose = vehicle.pose, position = pose.position;
