@@ -23,7 +23,7 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
 - Touch screens: use the on-screen steering, brake, and accelerator buttons
 
-The session begins with a short countdown. The current lap timer and sector update during the drive, the circuit map follows the car, and the best completed lap is saved in the browser. Engine and wind audio can be switched off in the controls panel.
+The session begins with a five-light countdown. The current lap timer and sector update during the drive, the circuit map follows the car, and the best completed lap plus a translucent replay ghost are saved in the browser. Press G to toggle the ghost. Engine and wind audio can be switched off in the controls panel.
 
 This is an arcade-style single-player time trial. Steering and throttle move the car freely through the 3D world; leaving the asphalt slows it down. The circuit is a custom Monza-inspired layout, not a surveyed replica. There are no AI opponents, multiplayer, account system, or server leaderboard. Personal bests stay in the current browser's local storage.
 
@@ -31,7 +31,7 @@ This is an arcade-style single-player time trial. Steering and throttle move the
 
 - `src/track.ts` — circuit curve, length, and terrain height.
 - `src/vehicle.ts` — fixed-step acceleration, braking, player steering, and circuit projection.
-- `src/scene.ts` — Three.js road, low-poly terrain and scenery, car, cameras, and skid marks.
+- `src/scene.ts` — Three.js road, low-poly terrain and scenery, car, cameras, start lights, skid marks, and ghost car.
 - `src/audio.ts` — synthesized engine and wind audio.
 - `src/main.ts` — countdown, session states, input, map, HUD, and saved lap timing.
 - `src/style.css` — responsive motorsport HUD styling.
