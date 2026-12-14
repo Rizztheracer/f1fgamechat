@@ -13,11 +13,13 @@ export class Vehicle {
   private heading: number;
   private readonly position: THREE.Vector3;
   private nearestTrackDistance = 0;
-  private readonly trackSamples = Array.from({ length: 256 }, (_, i) => trackCurve.getPointAt(i / 256));
+  private readonly trackSamples = Array.from({ length: 1024 }, (_, i) => trackCurve.getPointAt(i / 1024));
   private readonly mass = 798;
   private readonly power = 745_000;
   private readonly drag = 0.78;
   private readonly maxBrake = 24_000;
+
+  get steering() { return this.steer; }
 
   constructor() {
     const start = trackCurve.getPointAt(0);
@@ -59,27 +61,16 @@ export class Vehicle {
   }
 
   private updateTrackPosition() {
-    const samples = 256;
+    const samples = this.trackSamples.length;
     let bestT = 0, bestSq = Infinity;
-    const test = (t: number) => {
-      const wrapped = (t + 1) % 1;
-      const point = trackCurve.getPointAt(wrapped);
-      const dx = point.x - this.position.x, dz = point.z - this.position.z;
-      return { t: wrapped, sq: dx * dx + dz * dz };
-    };
     for (let i = 0; i < samples; i++) {
-      const point = this.trackSamples[i];
-      const dx = point.x - this.position.x, dz = point.z - this.position.z;
+      const a = this.trackSamples[i], b = this.trackSamples[(i + 1) % samples];
+      const vx = b.x - a.x, vz = b.z - a.z;
+      const lengthSq = vx * vx + vz * vz;
+      const fraction = Math.max(0, Math.min(1, ((this.position.x - a.x) * vx + (this.position.z - a.z) * vz) / lengthSq));
+      const dx = this.position.x - (a.x + vx * fraction), dz = this.position.z - (a.z + vz * fraction);
       const sq = dx * dx + dz * dz;
-      if (sq < bestSq) { bestSq = sq; bestT = i / samples; }
-    }
-    let span = 1 / samples;
-    for (let pass = 0; pass < 8; pass++) {
-      for (const direction of [-1, 1]) {
-        const candidate = test(bestT + direction * span);
-        if (candidate.sq < bestSq) { bestSq = candidate.sq; bestT = candidate.t; }
-      }
-      span *= 0.5;
+      if (sq < bestSq) { bestSq = sq; bestT = (i + fraction) / samples; }
     }
     const center = trackCurve.getPointAt(bestT);
     const tangent = trackCurve.getTangentAt(bestT).normalize();
