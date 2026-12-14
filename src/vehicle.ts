@@ -12,6 +12,7 @@ export class Vehicle {
   private steer = 0;
   private heading: number;
   private readonly position: THREE.Vector3;
+  private readonly trackSamples = Array.from({ length: 256 }, (_, i) => trackCurve.getPointAt(i / 256));
   private readonly mass = 798;
   private readonly power = 745_000;
   private readonly drag = 0.78;
@@ -66,8 +67,10 @@ export class Vehicle {
       return { t: wrapped, sq: dx * dx + dz * dz };
     };
     for (let i = 0; i < samples; i++) {
-      const candidate = test(i / samples);
-      if (candidate.sq < bestSq) { bestSq = candidate.sq; bestT = candidate.t; }
+      const point = this.trackSamples[i];
+      const dx = point.x - this.position.x, dz = point.z - this.position.z;
+      const sq = dx * dx + dz * dz;
+      if (sq < bestSq) { bestSq = sq; bestT = i / samples; }
     }
     let span = 1 / samples;
     for (let pass = 0; pass < 8; pass++) {
@@ -94,6 +97,6 @@ export class Vehicle {
     const tangent = trackCurve.getTangentAt(0).normalize();
     this.position.copy(start);
     this.heading = Math.atan2(tangent.x, tangent.z);
-    this.distance = 0; this.lateral = 0; this.speed = 0; this.steer = 0;
+    this.distance = 0; this.lateral = 0; this.speed = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.gear = 1; this.rpm = 1100;
   }
 }
