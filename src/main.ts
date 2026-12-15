@@ -42,11 +42,11 @@ app.innerHTML = `
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
   </section>
   <section class="notes-card"><div class="notes-head"><span>MONZA CIRCUIT</span><b>ROUND 01</b></div><div class="track-map-wrap"><svg class="track-map" viewBox="0 0 180 100" role="img" aria-label="Monza circuit map"><path class="map-shadow" d="${trackPath}"/><path class="map-line" d="${trackPath}"/><circle id="map-marker" r="3.2" cx="8" cy="8"/></svg></div><div class="note-row"><span>PERSONAL BEST</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>TIME TRIAL</strong></div><div class="corner-label">START / FINISH <span>·</span> CURVA GRANDE</div></section>
-  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1000</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE / REVERSE <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST <span>·</span> <kbd>ESC</kbd> PAUSE</div></section>
+  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
   <div class="countdown" id="countdown" aria-live="assertive"></div>
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
-  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
+  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
@@ -97,6 +97,9 @@ window.addEventListener('keydown', (event) => {
   keys.add(key);
   if (!event.repeat && key === 'c') switchCamera();
   if (!event.repeat && key === 'g') ghostEnabled = !ghostEnabled;
+  if (!event.repeat && key === 'shift') car.shiftUp();
+  if (!event.repeat && key === 'control') car.shiftDown();
+  if (!event.repeat && key === 't') car.selectAutomatic();
   if (!event.repeat && key === 'r' && mode !== 'menu') startSession();
   if (!event.repeat && key === 'escape') {
     if (mode === 'paused') setMode(pausedMode);
@@ -184,10 +187,12 @@ function frame(now: number) {
   $('time').textContent = format(elapsed - lapStart);
   $('speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).padStart(3, '0');
   $('gear').textContent = String(car.gear);
+  $('transmission').textContent = car.transmissionMode;
   $('rpm').textContent = String(Math.round(car.rpm)).padStart(4, '0');
   $('rpmbar').style.width = `${Math.min(car.rpm / 12_000 * 100, 100)}%`;
   $('throttle').style.height = `${car.throttle * 100}%`;
-  $('brake').style.height = `${car.brake * 100}%`;
+  $('brake').style.height = `${Math.max(car.brake, car.handbrake) * 100}%`;
+  $('slip').textContent = `F ${Math.round(Math.abs(car.frontSlip) * 57.3)}° · R ${Math.round(Math.abs(car.rearSlip) * 57.3)}°`;
   const sector = Math.floor((car.distance / trackLength) * 3) + 1;
   $('sector').textContent = `SECTOR 0${Math.min(sector, 3)}`;
   const marker = $('map-marker');
