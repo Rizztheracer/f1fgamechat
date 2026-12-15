@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { stepVehicleDynamics } from './physics';
 import { getTerrainHeight, trackCurve, trackLength } from './track';
 
 export class Vehicle {
@@ -7,57 +8,71 @@ export class Vehicle {
   speed = 0;
   throttle = 0;
   brake = 0;
-  rpm = 1100;
+  handbrake = 0;
+  rpm = 1_050;
   gear = 1;
+  frontSlip = 0;
+  rearSlip = 0;
   private steer = 0;
+  private sideSpeed = 0;
+  private yawRate = 0;
   private heading: number;
   private readonly position: THREE.Vector3;
   private nearestTrackDistance = 0;
+  private manualShifting = false;
   private readonly trackSamples = Array.from({ length: 1024 }, (_, i) => trackCurve.getPointAt(i / 1024));
-  private readonly mass = 798;
-  private readonly power = 745_000;
-  private readonly drag = 0.78;
-  private readonly maxBrake = 24_000;
 
   get steering() { return this.steer; }
+  get lateralSpeed() { return this.sideSpeed; }
+  get transmissionMode() { return this.manualShifting ? 'MANUAL' : 'AUTO'; }
 
   constructor() {
-    const start = trackCurve.getPointAt(0);
+    this.position = trackCurve.getPointAt(0);
     const tangent = trackCurve.getTangentAt(0).normalize();
-    this.position = start;
     this.heading = Math.atan2(tangent.x, tangent.z);
   }
+
+  shiftUp() { this.manualShifting = true; this.gear = Math.min(7, this.gear + 1); }
+  shiftDown() { this.manualShifting = true; this.gear = Math.max(1, this.gear - 1); }
+  selectAutomatic() { this.manualShifting = false; }
 
   step(dt: number, keys: Set<string>): boolean {
     this.throttle = +(keys.has('w') || keys.has('arrowup'));
     this.brake = +(keys.has('s') || keys.has('arrowdown'));
+    this.handbrake = +(keys.has(' '));
     const steerInput = +(keys.has('d') || keys.has('arrowright')) - +(keys.has('a') || keys.has('arrowleft'));
-    this.steer += (steerInput - this.steer) * Math.min(1, dt * 7);
+    this.steer += (steerInput - this.steer) * Math.min(1, dt * 9);
 
     const absSpeed = Math.abs(this.speed);
-    const drive = this.throttle * Math.min(this.power / Math.max(absSpeed, 35), 8_300);
-    const braking = this.brake * this.maxBrake * (this.speed >= 0 ? 1 : -1);
-    const drag = this.drag * this.speed * absSpeed;
-    const rolling = this.throttle || this.brake ? 0 : Math.sign(this.speed) * Math.min(1.6, absSpeed * 0.08);
-    this.speed += ((drive - braking - drag) / this.mass - rolling) * dt;
-    if (Math.abs(this.speed) < 0.12 && !this.throttle && !this.brake) this.speed = 0;
+    if (!this.manualShifting) {
+      const currentRpm = 1_050 + absSpeed * 790 / this.gear;
+      if (currentRpm > 11_750 && this.gear < 7) this.gear++;
+      else if (currentRpm < 5_700 && this.gear > 1) this.gear--;
+    }
+    const offroad = Math.max(0, Math.min(1, (this.nearestTrackDistance - 6.5) / 8));
+    const surfaceGrip = offroad < 0.08 ? 1.62 : 1.62 - offroad * 1.12;
+    const dynamics = stepVehicleDynamics(
+      { speed: this.speed, sideSpeed: this.sideSpeed, yawRate: this.yawRate, heading: this.heading },
+      { throttle: this.throttle, brake: this.brake, steering: this.steer, handbrake: this.handbrake, gear: this.gear, offroad },
+      dt,
+      surfaceGrip,
+    );
+    this.speed = dynamics.speed;
+    this.sideSpeed = dynamics.sideSpeed;
+    this.yawRate = dynamics.yawRate;
+    this.heading = dynamics.heading;
+    this.rpm = dynamics.rpm;
+    this.frontSlip = dynamics.frontSlip;
+    this.rearSlip = dynamics.rearSlip;
 
-    // Steering rotates the car only while the player holds a direction.
-    // Position then advances along that heading, independent of the circuit path.
-    const turnRate = this.steer * Math.min(Math.abs(this.speed) * 0.1, 1.15) * Math.sign(this.speed);
-    this.heading += turnRate * dt;
-    this.position.x += Math.sin(this.heading) * this.speed * dt;
-    this.position.z += Math.cos(this.heading) * this.speed * dt;
+    const forwardX = Math.sin(this.heading), forwardZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading), rightZ = -Math.sin(this.heading);
+    this.position.x += (forwardX * this.speed + rightX * this.sideSpeed) * dt;
+    this.position.z += (forwardZ * this.speed + rightZ * this.sideSpeed) * dt;
 
     const previousDistance = this.distance;
     this.updateTrackPosition();
-    const crossed = this.speed > 0 && previousDistance > trackLength * 0.9 && this.distance < trackLength * 0.1;
-    const offRoad = Math.max(0, Math.abs(this.lateral) - 7.5);
-    if (offRoad > 0) this.speed *= Math.max(0, 1 - dt * (0.35 + offRoad * 0.018));
-
-    this.gear = Math.max(1, Math.min(8, Math.floor(absSpeed / 37) + 1));
-    this.rpm = Math.max(1_000, Math.min(12_500, (absSpeed * 60 / (2 * Math.PI * 0.35)) / this.gear * 2.1 + this.throttle * 1_800));
-    return crossed;
+    return this.speed > 0 && previousDistance > trackLength * 0.9 && this.distance < trackLength * 0.1;
   }
 
   private updateTrackPosition() {
@@ -66,18 +81,17 @@ export class Vehicle {
     for (let i = 0; i < samples; i++) {
       const a = this.trackSamples[i], b = this.trackSamples[(i + 1) % samples];
       const vx = b.x - a.x, vz = b.z - a.z;
-      const lengthSq = vx * vx + vz * vz;
-      const fraction = Math.max(0, Math.min(1, ((this.position.x - a.x) * vx + (this.position.z - a.z) * vz) / lengthSq));
+      const segmentLengthSq = vx * vx + vz * vz;
+      const fraction = Math.max(0, Math.min(1, ((this.position.x - a.x) * vx + (this.position.z - a.z) * vz) / segmentLengthSq));
       const dx = this.position.x - (a.x + vx * fraction), dz = this.position.z - (a.z + vz * fraction);
-      const sq = dx * dx + dz * dz;
-      if (sq < bestSq) { bestSq = sq; bestT = (i + fraction) / samples; }
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq < bestSq) { bestSq = distanceSq; bestT = (i + fraction) / samples; }
     }
     const center = trackCurve.getPointAt(bestT);
     const tangent = trackCurve.getTangentAt(bestT).normalize();
-    const rightX = tangent.z, rightZ = -tangent.x;
     this.distance = bestT * trackLength;
     this.nearestTrackDistance = Math.sqrt(bestSq);
-    this.lateral = (this.position.x - center.x) * rightX + (this.position.z - center.z) * rightZ;
+    this.lateral = (this.position.x - center.x) * tangent.z - (this.position.z - center.z) * tangent.x;
   }
 
   get pose() {
@@ -87,10 +101,11 @@ export class Vehicle {
   }
 
   reset() {
-    const start = trackCurve.getPointAt(0);
+    this.position.copy(trackCurve.getPointAt(0));
     const tangent = trackCurve.getTangentAt(0).normalize();
-    this.position.copy(start);
     this.heading = Math.atan2(tangent.x, tangent.z);
-    this.distance = 0; this.lateral = 0; this.nearestTrackDistance = 0; this.speed = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.gear = 1; this.rpm = 1100;
+    this.distance = 0; this.lateral = 0; this.nearestTrackDistance = 0;
+    this.speed = 0; this.sideSpeed = 0; this.yawRate = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.handbrake = 0;
+    this.frontSlip = 0; this.rearSlip = 0; this.manualShifting = false; this.gear = 1; this.rpm = 1_050;
   }
 }
