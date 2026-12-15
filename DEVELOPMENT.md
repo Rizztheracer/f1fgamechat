@@ -1,0 +1,33 @@
+# Development notes
+
+## Simulation loop
+
+`src/main.ts` advances the car with a fixed 1/120 second step. Rendering remains frame-rate driven. Vehicle state is kept in world coordinates and projected to the circuit only for lap progress, sectors, surface grip, and the map marker; the track does not steer or move the car.
+
+The pure `stepVehicleDynamics` function in `src/physics.ts` handles the current simplified bicycle model. It computes front and rear slip angles, lateral tire forces, longitudinal drive and brake forces, load transfer, aerodynamic drag and downforce, combined tire-force limits, yaw response, and lateral velocity. `src/vehicle.ts` owns player inputs, automatic/manual gearing, world integration, and track projection.
+
+## Current handling parameters
+
+These are game tuning values, not measured telemetry from a real car:
+
+- Vehicle mass: 800 kg; wheelbase: 3.55 m; yaw inertia: 1,520 kg·m².
+- Front/rear static normal-load split: 48/52 percent.
+- Front/rear cornering stiffness: 82/88 kN per radian.
+- Dry circuit grip coefficient: 1.62; shoulders and off-track terrain reduce grip.
+- Steering lock falls with speed from a maximum of 0.43 radians.
+- Peak engine power: 690 kW, with a 12,400 rpm limiter.
+- Service braking: 23 kN, nominal front/rear split 58/42; the handbrake applies additional rear braking.
+- Aerodynamic downforce coefficient: 5.2 m²; drag area: 1.08 m².
+- Automatic transmission shifts at approximately 11,750 rpm up and 5,700 rpm down. Shift/Control switches into manual mode; T returns to automatic.
+
+The model treats front and rear axles as combined tire-force groups. It does not yet simulate individual wheel suspension, tire temperature or wear, differential behavior, collisions, weather, or validated real-car setup data. The circuit is a Monza-inspired custom layout rather than survey-grade geometry.
+
+## Rendering and performance
+
+The scene reuses geometries, instances trees and rocks, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection scans 1,024 precomputed circuit segments during each physics step. Low/medium/high presets and automatic resolution scaling are not implemented yet.
+
+## Build and deploy
+
+- `npm run build` runs the TypeScript check and Vite production build.
+- GitHub Actions deploys the `main` branch to GitHub Pages after a successful build.
+- GitHub Pages serves only the single-player client. Multiplayer, accounts, career records, and leaderboards need a separately hosted server and persistent database; they are not implemented.
