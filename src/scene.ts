@@ -76,8 +76,8 @@ export class Scene {
     this.car.rotation.z = -vehicle.steering * 0.035;
     this.frontWheels.forEach((wheel) => { wheel.rotation.y = vehicle.steering * 0.38; });
     this.tireSpins.forEach(({ group, radius }) => { group.rotation.x -= vehicle.speed * frameSeconds / radius; });
-    this.brakeLights.forEach((light) => { (light.material as THREE.MeshStandardMaterial).emissiveIntensity = vehicle.brake ? 1.8 : 0.08; });
-    if (Math.abs(vehicle.lateral) < 7 && Math.abs(vehicle.speed) > 22 && Math.abs(vehicle.steering) > 0.58) {
+    this.brakeLights.forEach((light) => { (light.material as THREE.MeshStandardMaterial).emissiveIntensity = vehicle.brake || vehicle.handbrake ? 1.8 : 0.08; });
+    if (Math.abs(vehicle.lateral) < 7 && Math.abs(vehicle.speed) > 22 && (Math.abs(vehicle.steering) > 0.58 || Math.abs(vehicle.lateralSpeed) > 5)) {
       this.skidTimer += frameSeconds;
       if (this.skidTimer >= 0.085) {
         this.skidTimer = 0;
