@@ -1,6 +1,6 @@
 # PROJECT APEX
 
-A single-player, browser-based time-trial racer built with Three.js. Drive a custom Monza-style circuit with direct steering, an open-wheel car, a live track map, lap timing, personal-best saving, and a low-poly landscape.
+A single-player, browser-based Formula time trial built with Three.js. Drive a custom Monza-style circuit with fixed-step vehicle dynamics, an open-wheel car, a live track map, lap timing, a personal-best ghost, and a low-poly landscape.
 
 ## Run locally
 
@@ -18,6 +18,9 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - W / Up: accelerate
 - S / Down: brake; keep holding to reverse after stopping
 - A,D / Left,Right: steer the car
+- Space: handbrake
+- Shift / Ctrl: switch to manual mode and shift up / down
+- T: return to automatic shifting
 - C: cycle chase, far, cockpit, and nose cameras
 - R: restart the session
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
@@ -25,12 +28,13 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 
 The session begins with a five-light countdown. The current lap timer and sector update during the drive, the circuit map follows the car, and the best completed lap plus a translucent replay ghost are saved in the browser. Press G to toggle the ghost. Engine and wind audio can be switched off in the controls panel.
 
-This is an arcade-style single-player time trial. Steering and throttle move the car freely through the 3D world; leaving the asphalt slows it down. The circuit is a custom Monza-inspired layout, not a surveyed replica. There are no AI opponents, multiplayer, account system, or server leaderboard. Personal bests stay in the current browser's local storage.
+This is a single-player time trial with a simplified simulation model: tire slip, front/rear cornering forces, load transfer, aero drag and downforce, and a combined tire-grip limit affect the car. It is not a validated real-world simulator. Steering and throttle move the car freely through the 3D world; grass and runoff reduce grip and speed. The circuit is a custom Monza-inspired layout, not a surveyed replica. There are no AI opponents, multiplayer, accounts, or server leaderboards. Personal bests and their ghost replays stay in the current browser's local storage.
 
 ## Architecture
 
 - `src/track.ts` — circuit curve, length, and terrain height.
 - `src/vehicle.ts` — fixed-step acceleration, braking, player steering, and circuit projection.
+- `src/physics.ts` — simplified fixed-step tire, braking, load-transfer, and aerodynamic calculations.
 - `src/scene.ts` — Three.js road, low-poly terrain and scenery, car, cameras, start lights, skid marks, and ghost car.
 - `src/audio.ts` — synthesized engine and wind audio.
 - `src/main.ts` — countdown, session states, input, map, HUD, and saved lap timing.
