@@ -8,6 +8,11 @@ export class Scene {
   readonly camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3000);
   private cameraMode = 0;
   private readonly car = new THREE.Group();
+  private readonly cockpitInterior = new THREE.Group();
+  private steeringWheel?: THREE.Group;
+  private driverHelmet?: THREE.Mesh;
+  private cockpitDisplay?: { canvas: HTMLCanvasElement; texture: THREE.CanvasTexture; context: CanvasRenderingContext2D };
+  private displayFrame = 0;
   private readonly ghostCar: THREE.Group;
   private readonly frontWheels: THREE.Group[] = [];
   private readonly tireSpins: Array<{ group: THREE.Group; radius: number }> = [];
@@ -41,6 +46,7 @@ export class Scene {
     this.carShadow.rotation.x = -Math.PI / 2; this.carShadow.scale.set(1.4, 2.15, 1); this.scene.add(this.carShadow);
     this.addGround(); this.addCircuit(); this.addScenery(); this.makeCar(); this.scene.add(this.car);
     this.ghostCar = this.car.clone(true);
+    this.ghostCar.getObjectByName('cockpit-interior')!.visible = false;
     const ghostMaterial = new THREE.MeshBasicMaterial({ color: '#55e1dc', transparent: true, opacity: 0.32, depthWrite: false });
     this.ghostCar.traverse((object) => { if (object instanceof THREE.Mesh) object.material = ghostMaterial; });
     this.ghostCar.visible = false; this.scene.add(this.ghostCar);
@@ -74,6 +80,10 @@ export class Scene {
     this.carShadow.position.set(position.x, position.y + 0.024, position.z);
     this.car.position.copy(position); this.car.position.y += 0.48; this.car.rotation.y = pose.heading;
     this.car.rotation.z = -vehicle.steering * 0.035;
+    this.cockpitInterior.visible = this.cameraMode === 2;
+    if (this.steeringWheel) this.steeringWheel.rotation.z = -vehicle.steering * 0.62;
+    if (this.driverHelmet) this.driverHelmet.visible = this.cameraMode !== 2;
+    if (this.cockpitDisplay && ++this.displayFrame % 8 === 0) this.drawCockpitDisplay(vehicle);
     this.frontWheels.forEach((wheel) => { wheel.rotation.y = vehicle.steering * 0.38; });
     this.tireSpins.forEach(({ group, radius }) => { group.rotation.x -= vehicle.speed * frameSeconds / radius; });
     this.brakeLights.forEach((light) => { (light.material as THREE.MeshStandardMaterial).emissiveIntensity = vehicle.brake || vehicle.handbrake ? 1.8 : 0.08; });
@@ -211,8 +221,33 @@ export class Scene {
       mesh(new THREE.BoxGeometry(0.16, 0.17, 0.8), white, side * 1.02, 0.234, -0.29);
     }
     mesh(new THREE.BoxGeometry(0.46, 0.29, 0.73), dark, 0, 0.22, -0.35); // cockpit tub
-    mesh(new THREE.SphereGeometry(0.19, 7, 5), gold, 0, 0.47, -0.28); // helmet
+    this.driverHelmet = mesh(new THREE.SphereGeometry(0.19, 7, 5), gold, 0, 0.47, -0.28); // helmet
     const halo = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 5, 12, Math.PI), carbon); halo.position.set(0, 0.52, -0.25); halo.rotation.z = Math.PI; this.car.add(halo);
+    // A small driver eye box adds a wheel, dash and live instruments to cockpit view.
+    this.cockpitInterior.name = 'cockpit-interior';
+    this.cockpitInterior.visible = false;
+    const rubber = new THREE.MeshStandardMaterial({ color: '#111615', roughness: 0.92, side: THREE.DoubleSide });
+    const carbonBlack = new THREE.MeshStandardMaterial({ color: '#242a28', roughness: 0.86, flatShading: true });
+    const dashboard = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.23, 0.43), carbonBlack);
+    dashboard.position.set(0, 0.42, 0.39); this.cockpitInterior.add(dashboard);
+    const wheel = new THREE.Group(); wheel.name = 'steering-wheel'; wheel.position.set(0, 0.67, 0.11); this.cockpitInterior.add(wheel);
+    this.steeringWheel = wheel;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 5, 16), rubber); wheel.add(rim);
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.045), carbonBlack); wheel.add(crossbar);
+    const lowerSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.19, 0.045), carbonBlack); lowerSpoke.position.y = -0.075; wheel.add(lowerSpoke);
+    const thumbL = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.09, 0.07), new THREE.MeshStandardMaterial({ color: '#db3930', flatShading: true })); thumbL.position.set(-0.17, 0.02, 0.025); wheel.add(thumbL);
+    const thumbR = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.09, 0.07), new THREE.MeshStandardMaterial({ color: '#e4bc42', flatShading: true })); thumbR.position.set(0.17, 0.02, 0.025); wheel.add(thumbR);
+    const displayCanvas = document.createElement('canvas'); displayCanvas.width = 320; displayCanvas.height = 160;
+    const displayContext = displayCanvas.getContext('2d');
+    if (displayContext) {
+      displayContext.fillStyle = '#101815'; displayContext.fillRect(0, 0, 320, 160);
+      const displayTexture = new THREE.CanvasTexture(displayCanvas); displayTexture.colorSpace = THREE.SRGBColorSpace;
+      const display = new THREE.Mesh(new THREE.PlaneGeometry(0.37, 0.18), new THREE.MeshBasicMaterial({ map: displayTexture, side: THREE.DoubleSide })); display.position.set(0, 0.45, 0.615); display.rotation.y = Math.PI; this.cockpitInterior.add(display);
+      this.cockpitDisplay = { canvas: displayCanvas, texture: displayTexture, context: displayContext };
+    }
+    for (let i = 0; i < 4; i++) { const button = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), new THREE.MeshBasicMaterial({ color: ['#db493a', '#56c5b2', '#e5bc45', '#7598dd'][i] })); button.position.set((i - 1.5) * 0.11, 0.34, 0.63); this.cockpitInterior.add(button); }
+    this.car.add(this.cockpitInterior);
+    this.drawCockpitDisplay({ speed: 0, gear: 1, rpm: 1_050 });
     // Slim front and rear wings, with endplates and a raised rear element.
     mesh(new THREE.BoxGeometry(2.08, 0.1, 0.4), carbon, 0, 0.05, 3.55);
     mesh(new THREE.BoxGeometry(1.84, 0.1, 0.34), red, 0, 0.17, 3.49);
@@ -235,5 +270,20 @@ export class Scene {
       const attach = new THREE.Vector3(x * 0.45, 0.02, z + (rear ? 0.05 : -0.05)), axle = new THREE.Vector3(x * 0.92, -0.02, z);
       strut(attach, axle); strut(new THREE.Vector3(x * 0.42, -0.12, z - 0.22), axle);
     }
+  }
+
+  private drawCockpitDisplay(vehicle: Pick<Vehicle, 'speed' | 'gear' | 'rpm'>) {
+    const display = this.cockpitDisplay;
+    if (!display) return;
+    const { canvas, context, texture } = display;
+    context.fillStyle = '#101815'; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = '#6cae91'; context.font = '700 17px monospace'; context.fillText('APX 26  ·  MONZA', 16, 24);
+    context.fillStyle = '#f4f0df'; context.font = '700 59px monospace'; context.fillText(String(Math.round(Math.abs(vehicle.speed) * 3.6)).padStart(3, '0'), 17, 91);
+    context.fillStyle = '#edc24b'; context.font = '700 22px monospace'; context.fillText(`GEAR ${vehicle.gear}`, 20, 126);
+    context.fillStyle = '#d77a59'; context.fillText(`${Math.round(vehicle.rpm / 100) / 10}k RPM`, 170, 126);
+    context.fillStyle = '#d9f2df'; context.font = '13px monospace'; context.fillText('km/h', 215, 91);
+    context.fillStyle = '#738077'; context.fillRect(16, 139, 288, 7);
+    context.fillStyle = '#edc24b'; context.fillRect(16, 139, 288 * Math.min(vehicle.rpm / 12_500, 1), 7);
+    texture.needsUpdate = true;
   }
 }
