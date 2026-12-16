@@ -2,9 +2,10 @@ import './style.css';
 import { Scene } from './scene';
 import { Vehicle, type CarSetup, type TireCompound } from './vehicle';
 import { EngineAudio } from './audio';
+import { ComputerDriver } from './ai';
 import { trackCurve, trackLength } from './track';
 
-type SessionMode = 'menu' | 'countdown' | 'racing' | 'paused';
+type SessionMode = 'menu' | 'countdown' | 'racing' | 'paused' | 'results';
 type GhostSample = { time: number; x: number; y: number; z: number; heading: number };
 
 const format = (seconds: number) => {
@@ -44,15 +45,16 @@ app.innerHTML = `
     <div class="kicker"><span>01</span> &nbsp; FORMULA SERIES &nbsp;·&nbsp; TIME TRIAL</div>
     <h1>PROJECT<br><em>APEX</em></h1>
     <p class="intro">Brake late. Find your line.<br>Make every lap count at Monza.</p>
-    <div class="quick-stats"><div><strong>${(trackLength / 1000).toFixed(2)}</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>SOLO</strong><span>TIME TRIAL</span></div></div>
-    <button class="play-button" id="drive"><span>START NEW SESSION</span><b>↗</b></button>
+    <div class="quick-stats"><div><strong>${(trackLength / 1000).toFixed(2)}</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>5</strong><span>CAR FIELD</span></div></div>
+    <button class="play-button" id="quick-race"><span>START QUICK RACE · 3 LAPS</span><b>↗</b></button><button class="secondary-button menu-time-trial" id="time-trial">PRACTICE / TIME TRIAL</button>
     <div class="menu-actions"><button id="camera-btn">CAMERA <span>CHASE</span></button><button id="settings-btn">SETUP <span>CAR + CONTROLS</span></button></div>
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
   </section>
   <section class="notes-card"><div class="notes-head"><span>MONZA CIRCUIT</span><b>ROUND 01</b></div><div class="track-map-wrap"><svg class="track-map" viewBox="0 0 180 100" role="img" aria-label="Monza circuit map"><path class="map-shadow" d="${trackPath}"/><path class="map-line" d="${trackPath}"/><circle id="map-marker" r="3.2" cx="8" cy="8"/></svg></div><div class="note-row"><span>PERSONAL BEST</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>TIME TRIAL</strong></div><div class="corner-label">START / FINISH <span>·</span> CURVA GRANDE</div></section>
-  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b><small>TYRES <b id="tire-readout">MEDIUM · 100%</b></small></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
+  <section class="race-hud" id="hud"><div class="hud-top"><div class="position-box"><span>POSITION</span><b id="position">1 / 1</b></div><div class="lap-box"><span>LAP</span><b id="lap">01</b><small id="lap-count">/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> <span id="session-label">TIME TRIAL</span></div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b><small>TYRES <b id="tire-readout">MEDIUM · 100%</b></small></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
   <div class="countdown" id="countdown" aria-live="assertive"></div>
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
+  <div class="pause-overlay" id="results-overlay"><div class="pause-card results-card"><span class="kicker">MONZA · RACE COMPLETE</span><h2 id="result-heading">RACE RESULTS</h2><div id="result-list" class="result-list"></div><button class="play-button" id="race-again"><span>RACE AGAIN</span><b>↗</b></button><button class="secondary-button" id="results-garage">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
   <div class="settings-pop" id="settings"><b>CAR SETUP &amp; CONTROLS</b><label class="setup-field">TIRE COMPOUND<select id="tire-compound"><option value="soft" ${setup.tireCompound === 'soft' ? 'selected' : ''}>SOFT · MAXIMUM GRIP / FAST WEAR</option><option value="medium" ${setup.tireCompound === 'medium' ? 'selected' : ''}>MEDIUM · BALANCED</option><option value="hard" ${setup.tireCompound === 'hard' ? 'selected' : ''}>HARD · LONG LIFE / LESS GRIP</option><option value="wet" ${setup.tireCompound === 'wet' ? 'selected' : ''}>WET · REDUCED DRY GRIP</option></select></label><label class="setup-field">BRAKE BIAS <span id="bias-readout">${Math.round(setup.brakeBias * 100)}% FRONT</span><input id="brake-bias" type="range" min="50" max="70" value="${Math.round(setup.brakeBias * 100)}"></label><label class="setup-field">AERO LOAD <span id="aero-readout">${Math.round(setup.aero * 100)}%</span><input id="aero-level" type="range" min="65" max="135" value="${Math.round(setup.aero * 100)}"></label><div class="setup-note">More aero adds high-speed grip and drag. Rearward brake bias can make the car rotate under braking.</div><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
@@ -64,7 +66,9 @@ car.setSetup(setup);
 const sound = new EngineAudio();
 const keys = new Set<string>();
 let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 5.8;
-let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0;
+let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0, quickRace = false;
+const raceLaps = 3;
+let rivals: ComputerDriver[] = [];
 let activeTrace: GhostSample[] = [], traceSampledAt = 0, ghostIndex = 0, ghostEnabled = true;
 let bestTrace: GhostSample[] = [];
 try {
@@ -81,12 +85,22 @@ function setMode(next: SessionMode) {
   $('menu').classList.toggle('hidden', next !== 'menu');
   $('hud').classList.toggle('active', next === 'countdown' || next === 'racing' || next === 'paused');
   $('pause-overlay').classList.toggle('show', next === 'paused');
+  $('results-overlay').classList.toggle('show', next === 'results');
   $('countdown').classList.toggle('show', next === 'countdown');
   if (next === 'menu') $('settings').classList.remove('show');
 }
-function startSession() {
-  sound.start(); keys.clear(); car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
+function startSession(withRivals = quickRace) {
+  sound.start(); keys.clear(); quickRace = withRivals; car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
+  rivals = quickRace ? [
+    new ComputerDriver('A. Vega', 0.93, -4.2),
+    new ComputerDriver('M. Vale', 0.98, -2.1),
+    new ComputerDriver('K. Sato', 1.02, 2.1),
+    new ComputerDriver('L. Costa', 1.06, 4.2),
+  ] : [];
   $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
+  $('lap-count').textContent = quickRace ? `/ ${raceLaps}` : '/ ∞';
+  $('position').textContent = quickRace ? '5 / 5' : '1 / 1';
+  $('session-label').textContent = quickRace ? 'QUICK RACE' : 'TIME TRIAL';
   setMode('countdown');
 }
 function pauseSession() {
@@ -94,7 +108,7 @@ function pauseSession() {
   if (mode !== 'racing' && mode !== 'countdown') return;
   pausedMode = mode; keys.clear(); setMode('paused');
 }
-function returnToGarage() { keys.clear(); car.reset(); setMode('menu'); }
+function returnToGarage() { keys.clear(); car.reset(); rivals = []; setMode('menu'); }
 
 const switchCamera = () => {
   scene.toggleCamera();
@@ -128,10 +142,13 @@ document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((button) => {
   button.addEventListener('lostpointercapture', release);
 });
 
-$('drive').addEventListener('click', startSession);
+$('quick-race').addEventListener('click', () => startSession(true));
+$('time-trial').addEventListener('click', () => startSession(false));
 $('pause').addEventListener('click', pauseSession);
 $('resume').addEventListener('click', () => setMode(pausedMode));
-$('restart').addEventListener('click', startSession);
+$('restart').addEventListener('click', () => startSession());
+$('race-again').addEventListener('click', () => startSession(true));
+$('results-garage').addEventListener('click', returnToGarage);
 $('return-menu').addEventListener('click', returnToGarage);
 $('camera-btn').addEventListener('click', switchCamera);
 $('settings-btn').addEventListener('click', () => $('settings').classList.add('show'));
@@ -158,6 +175,13 @@ function finishLap() {
     try { localStorage.setItem('apex-best-lap', String(best)); localStorage.setItem('apex-best-ghost', JSON.stringify(bestTrace)); } catch { /* Storage may be unavailable in private browsing. */ }
     showBest();
   }
+  if (quickRace && lap === raceLaps) {
+    $('toast').textContent = `FINISH · ${format(elapsed)}`;
+    $('toast').classList.add('show');
+    showRaceResults();
+    setMode('results');
+    return;
+  }
   lap++;
   lapStart = elapsed;
   activeTrace = [{ ...sampleCar(0) }]; traceSampledAt = 0; ghostIndex = 0;
@@ -166,6 +190,24 @@ function finishLap() {
   $('toast').classList.add('show');
   window.clearTimeout(toastTimeout);
   toastTimeout = window.setTimeout(() => $('toast').classList.remove('show'), 2400);
+}
+
+function showRaceResults() {
+  const playerProgress = raceLaps * trackLength;
+  const order = [
+    { name: 'YOU · APX-26', progress: playerProgress, time: elapsed, isPlayer: true },
+    ...rivals.map((rival) => ({ name: rival.name, progress: rival.progress, time: rival.finishTime, isPlayer: false })),
+  ].sort((a, b) => b.progress - a.progress);
+  const position = order.findIndex((entry) => entry.isPlayer) + 1;
+  $('result-heading').textContent = `P${position} · ${position === 1 ? 'WINNER' : 'CLASSIFIED'}`;
+  $('result-list').innerHTML = order.map((entry, index) => `<div class="result-row"><span><b>${String(index + 1).padStart(2, '0')}</b>${entry.name}</span><strong>${entry.isPlayer || entry.time !== null ? format(entry.time ?? 0) : `${Math.floor(entry.progress / trackLength)}/${raceLaps} LAPS`}</strong></div>`).join('');
+}
+
+function updateRacePosition() {
+  if (!quickRace) { $('position').textContent = '1 / 1'; return; }
+  const playerProgress = (lap - 1) * trackLength + car.distance;
+  const position = 1 + rivals.filter((rival) => rival.progress > playerProgress).length;
+  $('position').textContent = `${position} / ${rivals.length + 1}`;
 }
 
 function sampleCar(time: number): GhostSample {
@@ -194,17 +236,20 @@ function frame(now: number) {
     accumulator += dt;
     while (accumulator >= fixed) {
       const crossedLine = car.step(fixed, keys);
+      for (const rival of rivals) rival.step(fixed, elapsed, raceLaps);
       elapsed += fixed;
       const lapElapsed = elapsed - lapStart;
       if (lapElapsed - traceSampledAt >= 0.1 || crossedLine) { activeTrace.push(sampleCar(lapElapsed)); traceSampledAt = lapElapsed; }
       if (crossedLine) finishLap();
+      if (mode === 'results') { accumulator = 0; break; }
       accumulator -= fixed;
     }
   }
 
   scene.setStartLights(mode === 'countdown' ? (countdownTime > 0.8 ? Math.ceil(countdownTime - 0.8) : 0) : null);
   updateGhost();
-  scene.render(car);
+  scene.render(car, rivals.map((rival) => rival.vehicle));
+  updateRacePosition();
   $('time').textContent = format(elapsed - lapStart);
   $('speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).padStart(3, '0');
   $('gear').textContent = String(car.gear);
