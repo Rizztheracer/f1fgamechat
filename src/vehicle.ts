@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { stepVehicleDynamics } from './physics';
 import { getTerrainHeight, trackCurve, trackLength } from './track';
 
+export type TireCompound = 'soft' | 'medium' | 'hard' | 'wet';
+export type CarSetup = { tireCompound: TireCompound; brakeBias: number; aero: number };
+
 export class Vehicle {
   distance = 0;
   lateral = 0;
@@ -13,6 +16,8 @@ export class Vehicle {
   gear = 1;
   frontSlip = 0;
   rearSlip = 0;
+  tireCondition = 1;
+  setup: CarSetup = { tireCompound: 'medium', brakeBias: 0.58, aero: 1 };
   private steer = 0;
   private sideSpeed = 0;
   private yawRate = 0;
@@ -36,6 +41,14 @@ export class Vehicle {
   shiftDown() { this.manualShifting = true; this.gear = Math.max(1, this.gear - 1); }
   selectAutomatic() { this.manualShifting = false; }
 
+  setSetup(setup: CarSetup) {
+    this.setup = {
+      tireCompound: setup.tireCompound,
+      brakeBias: Math.max(0.5, Math.min(0.7, setup.brakeBias)),
+      aero: Math.max(0.65, Math.min(1.35, setup.aero)),
+    };
+  }
+
   step(dt: number, keys: Set<string>): boolean {
     this.throttle = +(keys.has('w') || keys.has('arrowup'));
     this.brake = +(keys.has('s') || keys.has('arrowdown'));
@@ -50,10 +63,11 @@ export class Vehicle {
       else if (currentRpm < 5_700 && this.gear > 1) this.gear--;
     }
     const offroad = Math.max(0, Math.min(1, (this.nearestTrackDistance - 6.5) / 8));
-    const surfaceGrip = offroad < 0.08 ? 1.62 : 1.62 - offroad * 1.12;
+    const compoundGrip = { soft: 1.7, medium: 1.62, hard: 1.52, wet: 1.34 }[this.setup.tireCompound];
+    const surfaceGrip = (offroad < 0.08 ? compoundGrip : compoundGrip - offroad * 1.12) * (0.7 + 0.3 * this.tireCondition);
     const dynamics = stepVehicleDynamics(
       { speed: this.speed, sideSpeed: this.sideSpeed, yawRate: this.yawRate, heading: this.heading },
-      { throttle: this.throttle, brake: this.brake, steering: this.steer, handbrake: this.handbrake, gear: this.gear, offroad },
+      { throttle: this.throttle, brake: this.brake, steering: this.steer, handbrake: this.handbrake, gear: this.gear, offroad, brakeBias: this.setup.brakeBias, aero: this.setup.aero },
       dt,
       surfaceGrip,
     );
@@ -64,6 +78,9 @@ export class Vehicle {
     this.rpm = dynamics.rpm;
     this.frontSlip = dynamics.frontSlip;
     this.rearSlip = dynamics.rearSlip;
+    const slipWear = Math.max(0, Math.abs(this.frontSlip) + Math.abs(this.rearSlip) - 0.06);
+    const wearRate = { soft: 1.4, medium: 1, hard: 0.72, wet: 1.12 }[this.setup.tireCompound];
+    this.tireCondition = Math.max(0.45, this.tireCondition - dt * (0.00012 + slipWear * 0.0028) * wearRate * (1 + offroad * 1.7));
 
     const forwardX = Math.sin(this.heading), forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading), rightZ = -Math.sin(this.heading);
@@ -107,5 +124,6 @@ export class Vehicle {
     this.distance = 0; this.lateral = 0; this.nearestTrackDistance = 0;
     this.speed = 0; this.sideSpeed = 0; this.yawRate = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.handbrake = 0;
     this.frontSlip = 0; this.rearSlip = 0; this.manualShifting = false; this.gear = 1; this.rpm = 1_050;
+    this.tireCondition = 1;
   }
 }
