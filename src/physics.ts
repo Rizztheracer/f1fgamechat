@@ -12,6 +12,8 @@ export type DriverInput = {
   handbrake: number;
   gear: number;
   offroad: number;
+  brakeBias: number;
+  aero: number;
 };
 
 export type DynamicsResult = DynamicsState & {
@@ -47,12 +49,15 @@ export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt
     ? -4_200
     : input.throttle * Math.min(12_000, 690_000 / Math.max(absSpeed, 18)) * revLimiter;
   const serviceBrake = input.brake > 0 && !reversing ? 23_000 * input.brake : 0;
-  let frontLongitudinal = -direction * serviceBrake * (input.handbrake ? 0.18 : 0.58);
-  let rearLongitudinal = driveForce - direction * serviceBrake * (input.handbrake ? 0.82 : 0.42);
+  const brakeBias = clamp(input.brakeBias, 0.5, 0.7);
+  let frontLongitudinal = -direction * serviceBrake * (input.handbrake ? 0.18 : brakeBias);
+  let rearLongitudinal = driveForce - direction * serviceBrake * (input.handbrake ? 0.82 : 1 - brakeBias);
   if (input.handbrake > 0) rearLongitudinal -= direction * 26_000 * input.handbrake;
 
-  const downforce = 0.5 * 1.225 * 5.2 * absSpeed * absSpeed;
-  const aerodynamicDrag = -0.5 * 1.225 * 1.08 * speed * absSpeed;
+  const aeroSetting = clamp(input.aero, 0.65, 1.35);
+  const downforce = 0.5 * 1.225 * 5.2 * aeroSetting * absSpeed * absSpeed;
+  const dragArea = 1.08 * (0.72 + 0.28 * aeroSetting * aeroSetting);
+  const aerodynamicDrag = -0.5 * 1.225 * dragArea * speed * absSpeed;
   const rollingResistance = absSpeed > 0.2 ? -direction * Math.min(210 + input.offroad * 460, absSpeed * (8 + input.offroad * 28)) : 0;
   const estimatedLongitudinal = (frontLongitudinal + rearLongitudinal + aerodynamicDrag + rollingResistance) / mass;
   const loadTransfer = estimatedLongitudinal * mass * centerOfMassHeight / wheelbase;
