@@ -25,6 +25,18 @@ const savedSetup = (): CarSetup => {
   } catch { return { tireCompound: 'medium', brakeBias: 0.58, aero: 1 }; }
 };
 const setup = savedSetup();
+type RaceDifficulty = 'casual' | 'standard' | 'expert';
+const savedRaceOptions = () => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('apex-race-options') || '{}') as { laps?: number; difficulty?: string };
+    return {
+      laps: [3, 5, 10].includes(saved.laps ?? 0) ? saved.laps! : 3,
+      difficulty: (['casual', 'standard', 'expert'].includes(saved.difficulty || '') ? saved.difficulty : 'standard') as RaceDifficulty,
+    };
+  } catch { return { laps: 3, difficulty: 'standard' as RaceDifficulty }; }
+};
+const raceOptions = savedRaceOptions();
+const racePace: Record<RaceDifficulty, number> = { casual: 0.9, standard: 1, expert: 1.08 };
 
 const mapSamples = Array.from({ length: 180 }, (_, i) => trackCurve.getPointAt(i / 180));
 const mapBounds = mapSamples.reduce((b, p) => ({ minX: Math.min(b.minX, p.x), maxX: Math.max(b.maxX, p.x), minZ: Math.min(b.minZ, p.z), maxZ: Math.max(b.maxZ, p.z) }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
@@ -57,7 +69,7 @@ app.innerHTML = `
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="pause-overlay" id="results-overlay"><div class="pause-card results-card"><span class="kicker">MONZA · RACE COMPLETE</span><h2 id="result-heading">RACE RESULTS</h2><div id="result-list" class="result-list"></div><button class="play-button" id="race-again"><span>RACE AGAIN</span><b>↗</b></button><button class="secondary-button" id="results-garage">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
-  <div class="settings-pop" id="settings"><b>CAR SETUP &amp; CONTROLS</b><label class="setup-field">TIRE COMPOUND<select id="tire-compound"><option value="soft" ${setup.tireCompound === 'soft' ? 'selected' : ''}>SOFT · MAXIMUM GRIP / FAST WEAR</option><option value="medium" ${setup.tireCompound === 'medium' ? 'selected' : ''}>MEDIUM · BALANCED</option><option value="hard" ${setup.tireCompound === 'hard' ? 'selected' : ''}>HARD · LONG LIFE / LESS GRIP</option><option value="wet" ${setup.tireCompound === 'wet' ? 'selected' : ''}>WET · REDUCED DRY GRIP</option></select></label><label class="setup-field">BRAKE BIAS <span id="bias-readout">${Math.round(setup.brakeBias * 100)}% FRONT</span><input id="brake-bias" type="range" min="50" max="70" value="${Math.round(setup.brakeBias * 100)}"></label><label class="setup-field">AERO LOAD <span id="aero-readout">${Math.round(setup.aero * 100)}%</span><input id="aero-level" type="range" min="65" max="135" value="${Math.round(setup.aero * 100)}"></label><div class="setup-note">More aero adds high-speed grip and drag. Rearward brake bias can make the car rotate under braking.</div><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>GAMEPAD</strong> LEFT STICK · RT THROTTLE · LT BRAKE · A HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
+  <div class="settings-pop" id="settings"><b>CAR SETUP &amp; CONTROLS</b><label class="setup-field">TIRE COMPOUND<select id="tire-compound"><option value="soft" ${setup.tireCompound === 'soft' ? 'selected' : ''}>SOFT · MAXIMUM GRIP / FAST WEAR</option><option value="medium" ${setup.tireCompound === 'medium' ? 'selected' : ''}>MEDIUM · BALANCED</option><option value="hard" ${setup.tireCompound === 'hard' ? 'selected' : ''}>HARD · LONG LIFE / LESS GRIP</option><option value="wet" ${setup.tireCompound === 'wet' ? 'selected' : ''}>WET · REDUCED DRY GRIP</option></select></label><label class="setup-field">BRAKE BIAS <span id="bias-readout">${Math.round(setup.brakeBias * 100)}% FRONT</span><input id="brake-bias" type="range" min="50" max="70" value="${Math.round(setup.brakeBias * 100)}"></label><label class="setup-field">AERO LOAD <span id="aero-readout">${Math.round(setup.aero * 100)}%</span><input id="aero-level" type="range" min="65" max="135" value="${Math.round(setup.aero * 100)}"></label><div class="setup-note">More aero adds high-speed grip and drag. Rearward brake bias can make the car rotate under braking.</div><b>RACE OPTIONS</b><label class="setup-field">RACE LENGTH<select id="race-length"><option value="3" ${raceOptions.laps === 3 ? 'selected' : ''}>3 LAPS · SPRINT</option><option value="5" ${raceOptions.laps === 5 ? 'selected' : ''}>5 LAPS · FEATURE</option><option value="10" ${raceOptions.laps === 10 ? 'selected' : ''}>10 LAPS · ENDURANCE</option></select></label><label class="setup-field">AI PACE<select id="ai-difficulty"><option value="casual" ${raceOptions.difficulty === 'casual' ? 'selected' : ''}>CASUAL</option><option value="standard" ${raceOptions.difficulty === 'standard' ? 'selected' : ''}>STANDARD</option><option value="expert" ${raceOptions.difficulty === 'expert' ? 'selected' : ''}>EXPERT</option></select></label><div class="setup-note">Race options are saved in this browser and apply to the next quick race.</div><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>GAMEPAD</strong> LEFT STICK · RT THROTTLE · LT BRAKE · A HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
@@ -68,7 +80,7 @@ const sound = new EngineAudio();
 const keys = new Set<string>();
 let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 5.8;
 let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0, quickRace = false;
-const raceLaps = 3;
+let raceLaps = raceOptions.laps;
 let rivals: ComputerDriver[] = [];
 let activeTrace: GhostSample[] = [], traceSampledAt = 0, ghostIndex = 0, ghostEnabled = true;
 let bestTrace: GhostSample[] = [];
@@ -91,12 +103,12 @@ function setMode(next: SessionMode) {
   if (next === 'menu') $('settings').classList.remove('show');
 }
 function startSession(withRivals = quickRace) {
-  sound.start(); keys.clear(); quickRace = withRivals; car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
+  sound.start(); keys.clear(); quickRace = withRivals; raceLaps = raceOptions.laps; car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
   rivals = quickRace ? [
-    new ComputerDriver('A. Vega', 0.93, -5.4),
-    new ComputerDriver('M. Vale', 0.98, -2.7),
-    new ComputerDriver('K. Sato', 1.02, 2.7),
-    new ComputerDriver('L. Costa', 1.06, 5.4),
+    new ComputerDriver('A. Vega', 0.93 * racePace[raceOptions.difficulty], -5.4),
+    new ComputerDriver('M. Vale', 0.98 * racePace[raceOptions.difficulty], -2.7),
+    new ComputerDriver('K. Sato', 1.02 * racePace[raceOptions.difficulty], 2.7),
+    new ComputerDriver('L. Costa', 1.06 * racePace[raceOptions.difficulty], 5.4),
   ] : [];
   $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
   $('lap-count').textContent = quickRace ? `/ ${raceLaps}` : '/ ∞';
@@ -171,6 +183,17 @@ $('close-settings').addEventListener('click', () => $('settings').classList.remo
 $('tire-compound').addEventListener('change', () => applySetup());
 $('brake-bias').addEventListener('input', () => applySetup());
 $('aero-level').addEventListener('input', () => applySetup());
+$('race-length').addEventListener('change', () => {
+  raceOptions.laps = Number(($('race-length') as HTMLSelectElement).value);
+  saveRaceOptions();
+});
+$('ai-difficulty').addEventListener('change', () => {
+  raceOptions.difficulty = ($('ai-difficulty') as HTMLSelectElement).value as RaceDifficulty;
+  saveRaceOptions();
+});
+function saveRaceOptions() {
+  try { localStorage.setItem('apex-race-options', JSON.stringify(raceOptions)); } catch { /* Keep the selected options for this session. */ }
+}
 function applySetup() {
   setup.tireCompound = ($('tire-compound') as HTMLSelectElement).value as TireCompound;
   setup.brakeBias = Number(($('brake-bias') as HTMLInputElement).value) / 100;
