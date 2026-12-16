@@ -3,6 +3,7 @@ import { Scene } from './scene';
 import { Vehicle, type CarSetup, type TireCompound } from './vehicle';
 import { EngineAudio } from './audio';
 import { ComputerDriver } from './ai';
+import { resolveVehicleContacts } from './collision';
 import { trackCurve, trackLength } from './track';
 
 type SessionMode = 'menu' | 'countdown' | 'racing' | 'paused' | 'results';
@@ -92,10 +93,10 @@ function setMode(next: SessionMode) {
 function startSession(withRivals = quickRace) {
   sound.start(); keys.clear(); quickRace = withRivals; car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
   rivals = quickRace ? [
-    new ComputerDriver('A. Vega', 0.93, -4.2),
-    new ComputerDriver('M. Vale', 0.98, -2.1),
-    new ComputerDriver('K. Sato', 1.02, 2.1),
-    new ComputerDriver('L. Costa', 1.06, 4.2),
+    new ComputerDriver('A. Vega', 0.93, -5.4),
+    new ComputerDriver('M. Vale', 0.98, -2.7),
+    new ComputerDriver('K. Sato', 1.02, 2.7),
+    new ComputerDriver('L. Costa', 1.06, 5.4),
   ] : [];
   $('lap').textContent = '01'; $('time').textContent = '00:00.000'; $('toast').classList.remove('show');
   $('lap-count').textContent = quickRace ? `/ ${raceLaps}` : '/ ∞';
@@ -236,7 +237,9 @@ function frame(now: number) {
     accumulator += dt;
     while (accumulator >= fixed) {
       const crossedLine = car.step(fixed, keys);
-      for (const rival of rivals) rival.step(fixed, elapsed, raceLaps);
+      const field = quickRace ? [car, ...rivals.map((rival) => rival.vehicle)] : [];
+      for (const rival of rivals) rival.step(fixed, elapsed, raceLaps, field.filter((vehicle) => vehicle !== rival.vehicle));
+      if (quickRace) resolveVehicleContacts(field);
       elapsed += fixed;
       const lapElapsed = elapsed - lapStart;
       if (lapElapsed - traceSampledAt >= 0.1 || crossedLine) { activeTrace.push(sampleCar(lapElapsed)); traceSampledAt = lapElapsed; }
@@ -272,4 +275,3 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-
