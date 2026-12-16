@@ -91,7 +91,11 @@ export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt
   let nextSpeed = clamp(speed + longitudinalAcceleration * dt, -32, 110);
   if (serviceBrake > 0 && input.throttle < 0.05 && speed * nextSpeed <= 0) nextSpeed = 0;
   const nextSideSpeed = clamp(state.sideSpeed + lateralAcceleration * dt, -45, 45);
-  const nextYawRate = clamp((state.yawRate + yawAcceleration * dt) * Math.max(0, 1 - dt * 0.08), -3.8, 3.8);
+  // Tire forces can continue to rotate the car briefly after steering is
+  // released. Damping the yaw response keeps that inertia controllable and
+  // prevents a small contact or skid from turning into an endless spin.
+  const yawDamping = Math.exp(-dt * (1.15 + input.offroad * 0.65));
+  const nextYawRate = clamp((state.yawRate + yawAcceleration * dt) * yawDamping, -3.8, 3.8);
 
   return {
     speed: Math.abs(nextSpeed) < 0.001 ? 0 : nextSpeed,
@@ -105,4 +109,3 @@ export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt
     lateralAcceleration,
   };
 }
-
