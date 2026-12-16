@@ -6,7 +6,7 @@
 
 The pure `stepVehicleDynamics` function in `src/physics.ts` handles the current simplified bicycle model. It computes front and rear slip angles, lateral tire forces, longitudinal drive and brake forces, load transfer, aerodynamic drag and downforce, combined tire-force limits, yaw response, and lateral velocity. `src/vehicle.ts` owns player inputs, automatic/manual gearing, world integration, and track projection.
 
-`src/ai.ts` uses look-ahead steering and a curvature-derived corner-speed target for four single-player opponents. It drives those cars through the same `Vehicle` and physics code as the player. A three-lap quick race sorts by completed laps and circuit distance. Opponents do not yet collide with or actively avoid each other or the player.
+`src/ai.ts` uses look-ahead steering and a curvature-derived corner-speed target for four single-player opponents. It drives those cars through the same `Vehicle` and physics code as the player, checks nearby traffic, eases toward a clear passing lane, and slows when blocked. `src/collision.ts` uses oriented-box overlap checks and a modest impulse/separation response for car contacts. The model has no damage, yellow flags, or stewarding. A three-lap quick race sorts by completed laps and circuit distance.
 
 ## Current handling parameters
 
@@ -25,7 +25,7 @@ These are game tuning values, not measured telemetry from a real car:
 - Aero load is adjustable from 65 to 135 percent and scales both downforce and induced drag.
 - Soft, medium, hard, and wet tire presets use different grip and wear rates. Tire condition falls faster with slip and off-track driving and reduces available grip down to a 45 percent condition floor.
 
-The model treats front and rear axles as combined tire-force groups. Tire wear is a simple slip-based condition value, without temperature or per-wheel damage; wet tires are a lower-grip compound on the currently dry track, with no rain model. It does not yet simulate individual wheel suspension, differential behavior, collisions, weather, or validated real-car setup data. The circuit is a Monza-inspired custom layout rather than survey-grade geometry.
+The model treats front and rear axles as combined tire-force groups. Tire wear is a simple slip-based condition value, without temperature or per-wheel damage; wet tires are a lower-grip compound on the currently dry track, with no rain model. It does not yet simulate individual wheel suspension, differential behavior, weather, or validated real-car setup data. Car contact is a lightweight arcade response, not a detailed chassis or damage simulation. The circuit is a Monza-inspired custom layout rather than survey-grade geometry.
 
 ## Rendering and performance
 
