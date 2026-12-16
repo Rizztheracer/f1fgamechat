@@ -240,8 +240,11 @@ function frame(now: number) {
       elapsed += fixed;
       const lapElapsed = elapsed - lapStart;
       if (lapElapsed - traceSampledAt >= 0.1 || crossedLine) { activeTrace.push(sampleCar(lapElapsed)); traceSampledAt = lapElapsed; }
-      if (crossedLine) finishLap();
-      if (mode === 'results') { accumulator = 0; break; }
+      if (crossedLine) {
+        const finishedFinalLap = quickRace && lap === raceLaps;
+        finishLap();
+        if (finishedFinalLap) { accumulator = 0; break; }
+      }
       accumulator -= fixed;
     }
   }
@@ -269,3 +272,4 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+
