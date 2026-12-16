@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Vehicle } from './vehicle';
-import { getTerrainHeight, trackCurve, trackLength } from './track';
+import { getTerrainHeight, getTrackPose, trackCurve, trackLength, trackName } from './track';
 
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
@@ -206,8 +206,10 @@ export class Scene {
     redCurbs.count = redCount; creamCurbs.count = creamCount;
     redCurbs.instanceMatrix.needsUpdate = true; creamCurbs.instanceMatrix.needsUpdate = true;
     this.scene.add(redCurbs, creamCurbs);
-    const pit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 58), new THREE.MeshLambertMaterial({ color: '#c5bfa9' })); pit.position.set(-18, 0.05, -28); this.scene.add(pit);
     const start = trackCurve.getPointAt(0), startTan = trackCurve.getTangentAt(0).normalize();
+    const pitPose = getTrackPose(-30, -12);
+    const pit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 58), new THREE.MeshLambertMaterial({ color: '#c5bfa9' }));
+    pit.position.copy(pitPose.position); pit.position.y = 0.05; pit.rotation.y = pitPose.heading; this.scene.add(pit);
     const line = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.035, 0.45), new THREE.MeshBasicMaterial({ color: '#f4f1e6' })); line.position.copy(start); line.position.y = 0.06; line.rotation.y = Math.atan2(startTan.x, startTan.z); this.scene.add(line);
     const gantry = new THREE.Group();
     const structure = new THREE.MeshStandardMaterial({ color: '#202622', roughness: 0.82, flatShading: true });
@@ -219,7 +221,7 @@ export class Scene {
       context.fillStyle = '#17201c'; context.fillRect(0, 0, signCanvas.width, signCanvas.height);
       context.fillStyle = '#edbf42'; context.fillRect(0, 0, signCanvas.width, 7);
       context.font = '800 48px Arial'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.fillStyle = '#f6f1df';
-      context.fillText('PROJECT APEX   •   MONZA', signCanvas.width / 2, 54);
+      context.fillText(`PROJECT APEX   •   ${trackName.replace('*', '')}`, signCanvas.width / 2, 54);
     }
     const signTexture = new THREE.CanvasTexture(signCanvas); signTexture.colorSpace = THREE.SRGBColorSpace;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(11.4, 0.55), new THREE.MeshBasicMaterial({ map: signTexture, side: THREE.DoubleSide }));
@@ -324,7 +326,7 @@ export class Scene {
     if (!display) return;
     const { canvas, context, texture } = display;
     context.fillStyle = '#101815'; context.fillRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = '#6cae91'; context.font = '700 17px monospace'; context.fillText('APX 26  ·  MONZA', 16, 24);
+    context.fillStyle = '#6cae91'; context.font = '700 17px monospace'; context.fillText(`APX 26  ·  ${trackName.replace('*', '')}`, 16, 24);
     context.fillStyle = '#f4f0df'; context.font = '700 59px monospace'; context.fillText(String(Math.round(Math.abs(vehicle.speed) * 3.6)).padStart(3, '0'), 17, 91);
     context.fillStyle = '#edc24b'; context.font = '700 22px monospace'; context.fillText(`GEAR ${vehicle.gear}`, 20, 126);
     context.fillStyle = '#d77a59'; context.fillText(`${Math.round(vehicle.rpm / 100) / 10}k RPM`, 170, 126);
