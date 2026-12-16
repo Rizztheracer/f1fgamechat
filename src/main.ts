@@ -57,7 +57,7 @@ app.innerHTML = `
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="pause-overlay" id="results-overlay"><div class="pause-card results-card"><span class="kicker">MONZA · RACE COMPLETE</span><h2 id="result-heading">RACE RESULTS</h2><div id="result-list" class="result-list"></div><button class="play-button" id="race-again"><span>RACE AGAIN</span><b>↗</b></button><button class="secondary-button" id="results-garage">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
-  <div class="settings-pop" id="settings"><b>CAR SETUP &amp; CONTROLS</b><label class="setup-field">TIRE COMPOUND<select id="tire-compound"><option value="soft" ${setup.tireCompound === 'soft' ? 'selected' : ''}>SOFT · MAXIMUM GRIP / FAST WEAR</option><option value="medium" ${setup.tireCompound === 'medium' ? 'selected' : ''}>MEDIUM · BALANCED</option><option value="hard" ${setup.tireCompound === 'hard' ? 'selected' : ''}>HARD · LONG LIFE / LESS GRIP</option><option value="wet" ${setup.tireCompound === 'wet' ? 'selected' : ''}>WET · REDUCED DRY GRIP</option></select></label><label class="setup-field">BRAKE BIAS <span id="bias-readout">${Math.round(setup.brakeBias * 100)}% FRONT</span><input id="brake-bias" type="range" min="50" max="70" value="${Math.round(setup.brakeBias * 100)}"></label><label class="setup-field">AERO LOAD <span id="aero-readout">${Math.round(setup.aero * 100)}%</span><input id="aero-level" type="range" min="65" max="135" value="${Math.round(setup.aero * 100)}"></label><div class="setup-note">More aero adds high-speed grip and drag. Rearward brake bias can make the car rotate under braking.</div><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
+  <div class="settings-pop" id="settings"><b>CAR SETUP &amp; CONTROLS</b><label class="setup-field">TIRE COMPOUND<select id="tire-compound"><option value="soft" ${setup.tireCompound === 'soft' ? 'selected' : ''}>SOFT · MAXIMUM GRIP / FAST WEAR</option><option value="medium" ${setup.tireCompound === 'medium' ? 'selected' : ''}>MEDIUM · BALANCED</option><option value="hard" ${setup.tireCompound === 'hard' ? 'selected' : ''}>HARD · LONG LIFE / LESS GRIP</option><option value="wet" ${setup.tireCompound === 'wet' ? 'selected' : ''}>WET · REDUCED DRY GRIP</option></select></label><label class="setup-field">BRAKE BIAS <span id="bias-readout">${Math.round(setup.brakeBias * 100)}% FRONT</span><input id="brake-bias" type="range" min="50" max="70" value="${Math.round(setup.brakeBias * 100)}"></label><label class="setup-field">AERO LOAD <span id="aero-readout">${Math.round(setup.aero * 100)}%</span><input id="aero-level" type="range" min="65" max="135" value="${Math.round(setup.aero * 100)}"></label><div class="setup-note">More aero adds high-speed grip and drag. Rearward brake bias can make the car rotate under braking.</div><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>GAMEPAD</strong> LEFT STICK · RT THROTTLE · LT BRAKE · A HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
@@ -132,6 +132,20 @@ window.addEventListener('keydown', (event) => {
 });
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
+
+function driverInput() {
+  const gamepad = Array.from(navigator.getGamepads?.() ?? []).find((pad): pad is Gamepad => Boolean(pad?.connected));
+  if (!gamepad) return undefined;
+  const axis = gamepad.axes[0] ?? 0;
+  const steering = Math.abs(axis) < 0.12 ? 0 : Math.sign(axis) * (Math.abs(axis) - 0.12) / 0.88;
+  const buttonValue = (index: number) => gamepad.buttons[index]?.value ?? (gamepad.buttons[index]?.pressed ? 1 : 0);
+  return {
+    steering: Math.max(-1, Math.min(1, steering + +(keys.has('d') || keys.has('arrowright')) - +(keys.has('a') || keys.has('arrowleft')))),
+    throttle: Math.max(+(keys.has('w') || keys.has('arrowup')), buttonValue(7)),
+    brake: Math.max(+(keys.has('s') || keys.has('arrowdown')), buttonValue(6)),
+    handbrake: Math.max(+(keys.has(' ')), buttonValue(0)),
+  };
+}
 
 document.querySelectorAll<HTMLButtonElement>('[data-key]').forEach((button) => {
   const key = button.dataset.key!;
@@ -236,7 +250,7 @@ function frame(now: number) {
   } else if (mode === 'racing') {
     accumulator += dt;
     while (accumulator >= fixed) {
-      const crossedLine = car.step(fixed, keys);
+      const crossedLine = car.step(fixed, keys, driverInput());
       const field = quickRace ? [car, ...rivals.map((rival) => rival.vehicle)] : [];
       for (const rival of rivals) rival.step(fixed, elapsed, raceLaps, field.filter((vehicle) => vehicle !== rival.vehicle));
       if (quickRace) resolveVehicleContacts(field);
