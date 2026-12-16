@@ -31,7 +31,7 @@ The model treats front and rear axles as combined tire-force groups. Tire wear i
 
 The cockpit camera shows a modeled steering wheel, shift controls, and a small canvas-driven speed/gear/RPM display. Instrument texture updates are limited to about 7.5 Hz and only run in cockpit view.
 
-The scene reuses geometries, instances trees and rocks, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection scans 1,024 precomputed circuit segments during each physics step. Low/medium/high presets and automatic resolution scaling are not implemented yet.
+The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection scans 1,024 precomputed circuit segments during each physics step. Low/medium/high presets and automatic resolution scaling are not implemented yet.
 
 ## Build and deploy
 
