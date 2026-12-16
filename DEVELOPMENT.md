@@ -19,8 +19,11 @@ These are game tuning values, not measured telemetry from a real car:
 - Service braking: 23 kN, nominal front/rear split 58/42; the handbrake applies additional rear braking.
 - Aerodynamic downforce coefficient: 5.2 m²; drag area: 1.08 m².
 - Automatic transmission shifts at approximately 11,750 rpm up and 5,700 rpm down. Shift/Control switches into manual mode; T returns to automatic.
+- Brake bias is adjustable from 50 to 70 percent front; the default remains 58 percent front.
+- Aero load is adjustable from 65 to 135 percent and scales both downforce and induced drag.
+- Soft, medium, hard, and wet tire presets use different grip and wear rates. Tire condition falls faster with slip and off-track driving and reduces available grip down to a 45 percent condition floor.
 
-The model treats front and rear axles as combined tire-force groups. It does not yet simulate individual wheel suspension, tire temperature or wear, differential behavior, collisions, weather, or validated real-car setup data. The circuit is a Monza-inspired custom layout rather than survey-grade geometry.
+The model treats front and rear axles as combined tire-force groups. Tire wear is a simple slip-based condition value, without temperature or per-wheel damage; wet tires are a lower-grip compound on the currently dry track, with no rain model. It does not yet simulate individual wheel suspension, differential behavior, collisions, weather, or validated real-car setup data. The circuit is a Monza-inspired custom layout rather than survey-grade geometry.
 
 ## Rendering and performance
 
