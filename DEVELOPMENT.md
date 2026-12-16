@@ -25,13 +25,13 @@ These are game tuning values, not measured telemetry from a real car:
 - Aero load is adjustable from 65 to 135 percent and scales both downforce and induced drag.
 - Soft, medium, hard, and wet tire presets use different grip and wear rates. Tire condition falls faster with slip and off-track driving and reduces available grip down to a 45 percent condition floor.
 
-The model treats front and rear axles as combined tire-force groups. Tire wear is a simple slip-based condition value, without temperature or per-wheel damage; wet tires are a lower-grip compound on the currently dry track, with no rain model. It does not yet simulate individual wheel suspension, differential behavior, weather, or validated real-car setup data. Car contact is a lightweight arcade response, not a detailed chassis or damage simulation. The circuit is a Monza-inspired custom layout rather than survey-grade geometry.
+The model treats front and rear axles as combined tire-force groups. Tire wear is a simple slip-based condition value, without temperature or per-wheel damage; wet tires are a lower-grip compound on the currently dry track, with no rain model. It does not yet simulate individual wheel suspension, differential behavior, weather, or validated real-car setup data. Car contact is a lightweight arcade response, not a detailed chassis or damage simulation. Both circuits use authored approximations rather than survey-grade geometry. The Suzuka route keeps the signature esses, hairpin, 130R, chicane, and crossover character in a schematic figure-eight path; it is deliberately identified as approximate in the garage and circuit panel.
 
 ## Rendering and performance
 
 The cockpit camera shows a modeled steering wheel, shift controls, and a small canvas-driven speed/gear/RPM display. Instrument texture updates are limited to about 7.5 Hz and only run in cockpit view.
 
-The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection scans 1,024 precomputed circuit segments during each physics step. Low/medium/high presets and automatic resolution scaling are not implemented yet.
+The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection checks 57 nearby segments per physics step and searches the full 1,024-segment circuit only after a large off-track excursion. Staying near the previous projection prevents progress jumps at the schematic Suzuka crossover. Low/medium/high presets and automatic resolution scaling are not implemented yet.
 
 ## Build and deploy
 
