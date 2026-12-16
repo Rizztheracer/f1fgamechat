@@ -28,7 +28,7 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - Touch screens: use the on-screen steering, brake, and accelerator buttons
 - Gamepads: left stick steers, right trigger accelerates, left trigger brakes, and A / Cross is the handbrake; keyboard input remains available alongside a connected pad
 
-Choose **START QUICK RACE** for a three-lap event against four computer drivers or **PRACTICE / TIME TRIAL** to drive alone. Opponents use the same vehicle physics, choose a clear lane when catching traffic, and slow down if boxed in. Cars can make contact and transfer momentum; the simplified contact model does not include damage or penalties.
+Choose **START QUICK RACE** for a three-, five-, or ten-lap event against four computer drivers, or **PRACTICE / TIME TRIAL** to drive alone. Set the AI pace to Casual, Standard, or Expert in the garage; race options are saved in the browser. Opponents use the same vehicle physics, choose a clear lane when catching traffic, and slow down if boxed in. Cars can make contact and transfer momentum; the simplified contact model does not include damage or penalties.
 
 The session begins with a five-light countdown. The current lap timer and sector update during the drive, the circuit map follows the car, and the best completed lap plus a translucent replay ghost are saved in the browser. Press G to toggle the ghost. Engine and wind audio can be switched off in the controls panel.
 
