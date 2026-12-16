@@ -4,7 +4,7 @@
 
 `src/main.ts` advances the car with a fixed 1/120 second step. Rendering remains frame-rate driven. Vehicle state is kept in world coordinates and projected to the circuit only for lap progress, sectors, surface grip, and the map marker; the track does not steer or move the car.
 
-The pure `stepVehicleDynamics` function in `src/physics.ts` handles the current simplified bicycle model. It computes front and rear slip angles, lateral tire forces, longitudinal drive and brake forces, load transfer, aerodynamic drag and downforce, combined tire-force limits, yaw response, and lateral velocity. `src/vehicle.ts` owns player inputs, automatic/manual gearing, world integration, and track projection.
+The pure `stepVehicleDynamics` function in `src/physics.ts` handles the current simplified bicycle model. It computes front and rear slip angles, lateral tire forces, longitudinal drive and brake forces, load transfer, aerodynamic drag and downforce, combined tire-force limits, yaw response, and lateral velocity. Exponential yaw damping helps the car settle when steering is released or a contact disturbs it. `src/vehicle.ts` owns player inputs, automatic/manual gearing, world integration, and track projection. Keyboard, touch, and gamepad inputs all feed this same driver-control path; gamepad steering uses an analog dead zone and the triggers provide analog throttle and braking.
 
 `src/ai.ts` uses look-ahead steering and a curvature-derived corner-speed target for four single-player opponents. It drives those cars through the same `Vehicle` and physics code as the player, checks nearby traffic, eases toward a clear passing lane, and slows when blocked. `src/collision.ts` uses oriented-box overlap checks and a modest impulse/separation response for car contacts. The model has no damage, yellow flags, or stewarding. A three-lap quick race sorts by completed laps and circuit distance.
 
@@ -16,7 +16,7 @@ These are game tuning values, not measured telemetry from a real car:
 - Front/rear static normal-load split: 48/52 percent.
 - Front/rear cornering stiffness: 82/88 kN per radian.
 - Dry circuit grip coefficient: 1.62; shoulders and off-track terrain reduce grip.
-- Steering lock falls with speed from a maximum of 0.43 radians.
+- Steering lock falls with speed from a maximum of 0.43 radians; yaw rate uses 1.15/s exponential damping, increased slightly off road.
 - Peak engine power: 690 kW, with a 12,400 rpm limiter.
 - Service braking: 23 kN, nominal front/rear split 58/42; the handbrake applies additional rear braking.
 - Aerodynamic downforce coefficient: 5.2 m²; drag area: 1.08 m².
