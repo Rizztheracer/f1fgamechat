@@ -8,6 +8,9 @@ export class Scene {
   readonly camera = new THREE.PerspectiveCamera(68, 1, 0.1, 3000);
   private cameraMode = 0;
   private readonly car = new THREE.Group();
+  private readonly opponentCars: THREE.Group[] = [];
+  private readonly opponentFrontWheels: THREE.Group[][] = [];
+  private readonly opponentTires: Array<Array<{ group: THREE.Group; radius: number }>> = [];
   private readonly cockpitInterior = new THREE.Group();
   private steeringWheel?: THREE.Group;
   private driverHelmet?: THREE.Mesh;
@@ -45,6 +48,7 @@ export class Scene {
     this.carShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#111610', transparent: true, opacity: 0.3, depthWrite: false }));
     this.carShadow.rotation.x = -Math.PI / 2; this.carShadow.scale.set(1.4, 2.15, 1); this.scene.add(this.carShadow);
     this.addGround(); this.addCircuit(); this.addScenery(); this.makeCar(); this.scene.add(this.car);
+    this.makeOpponents();
     this.ghostCar = this.car.clone(true);
     this.ghostCar.getObjectByName('cockpit-interior')!.visible = false;
     const ghostMaterial = new THREE.MeshBasicMaterial({ color: '#55e1dc', transparent: true, opacity: 0.32, depthWrite: false });
@@ -74,7 +78,7 @@ export class Scene {
     this.ghostCar.position.set(pose.x, pose.y + 0.48, pose.z);
     this.ghostCar.rotation.y = pose.heading;
   }
-  render(vehicle: Vehicle) {
+  render(vehicle: Vehicle, rivals: Vehicle[] = []) {
     const pose = vehicle.pose, position = pose.position;
     const now = performance.now(), frameSeconds = Math.min((now - this.lastTime) / 1000, 0.05);
     this.carShadow.position.set(position.x, position.y + 0.024, position.z);
@@ -86,6 +90,16 @@ export class Scene {
     if (this.cockpitDisplay && ++this.displayFrame % 8 === 0) this.drawCockpitDisplay(vehicle);
     this.frontWheels.forEach((wheel) => { wheel.rotation.y = vehicle.steering * 0.38; });
     this.tireSpins.forEach(({ group, radius }) => { group.rotation.x -= vehicle.speed * frameSeconds / radius; });
+    this.opponentCars.forEach((group, index) => {
+      const rival = rivals[index];
+      group.visible = Boolean(rival);
+      if (!rival) return;
+      const rivalPose = rival.pose;
+      group.position.copy(rivalPose.position); group.position.y += 0.48; group.rotation.y = rivalPose.heading;
+      group.rotation.z = -rival.steering * 0.035;
+      this.opponentFrontWheels[index].forEach((wheel) => { wheel.rotation.y = rival.steering * 0.38; });
+      this.opponentTires[index].forEach(({ group: tire, radius }) => { tire.rotation.x -= rival.speed * frameSeconds / radius; });
+    });
     this.brakeLights.forEach((light) => { (light.material as THREE.MeshStandardMaterial).emissiveIntensity = vehicle.brake || vehicle.handbrake ? 1.8 : 0.08; });
     if (Math.abs(vehicle.lateral) < 7 && Math.abs(vehicle.speed) > 22 && (Math.abs(vehicle.steering) > 0.58 || Math.abs(vehicle.lateralSpeed) > 5)) {
       this.skidTimer += frameSeconds;
@@ -113,6 +127,26 @@ export class Scene {
   }
 
   private resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4)); this.renderer.setSize(innerWidth, innerHeight, false); }
+  private makeOpponents() {
+    const liveries = ['#4e8fd5', '#e4e1d3', '#52a887', '#b06dc1'];
+    for (let i = 0; i < liveries.length; i++) {
+      const rival = this.car.clone(true);
+      const frontWheels: THREE.Group[] = [], tires: Array<{ group: THREE.Group; radius: number }> = [];
+      rival.getObjectByName('cockpit-interior')!.visible = false;
+      rival.traverse((object) => {
+        if (object instanceof THREE.Group && object.name === 'front-wheel') frontWheels.push(object);
+        if (object instanceof THREE.Group && object.name === 'tire-spin') tires.push({ group: object, radius: Number(object.userData.radius) || 0.38 });
+        if (!(object instanceof THREE.Mesh)) return;
+        const replaceRed = (material: THREE.Material) => {
+          const copy = material.clone();
+          if (copy instanceof THREE.MeshStandardMaterial && copy.color.r > 0.45 && copy.color.g < 0.35 && copy.color.r > copy.color.g * 1.7) copy.color.set(liveries[i]);
+          return copy;
+        };
+        object.material = Array.isArray(object.material) ? object.material.map(replaceRed) : replaceRed(object.material);
+      });
+      rival.visible = false; this.opponentCars.push(rival); this.opponentFrontWheels.push(frontWheels); this.opponentTires.push(tires); this.scene.add(rival);
+    }
+  }
   private addGround() {
     const size = 4200, cells = 72, step = size / cells, positions: number[] = [], colors: number[] = [], indices: number[] = [];
     const color = new THREE.Color();
@@ -261,8 +295,8 @@ export class Scene {
     }
     for (const x of [-0.96, 0.96]) for (const z of [-1.45, 1.48]) {
       const rear = z < 0, radius = rear ? 0.4 : 0.36, tireWidth = rear ? 0.36 : 0.29;
-      const wheelMount = new THREE.Group(); wheelMount.position.set(x, -0.02, z); this.car.add(wheelMount);
-      const spin = new THREE.Group(); wheelMount.add(spin); this.tireSpins.push({ group: spin, radius });
+      const wheelMount = new THREE.Group(); wheelMount.name = rear ? 'rear-wheel' : 'front-wheel'; wheelMount.position.set(x, -0.02, z); this.car.add(wheelMount);
+      const spin = new THREE.Group(); spin.name = 'tire-spin'; spin.userData.radius = radius; wheelMount.add(spin); this.tireSpins.push({ group: spin, radius });
       const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, tireWidth, 10), dark); wheel.rotation.z = Math.PI / 2; spin.add(wheel);
       const rim = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.56, radius * 0.56, tireWidth + 0.012, 8), gold); rim.rotation.z = Math.PI / 2; spin.add(rim);
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, tireWidth + 0.025, 6), carbon); hub.rotation.z = Math.PI / 2; spin.add(hub);
