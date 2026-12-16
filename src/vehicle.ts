@@ -111,7 +111,8 @@ export class Vehicle {
   private updateTrackPosition() {
     const samples = this.trackSamples.length;
     let bestT = 0, bestSq = Infinity;
-    for (let i = 0; i < samples; i++) {
+    const testSegment = (rawIndex: number) => {
+      const i = ((rawIndex % samples) + samples) % samples;
       const a = this.trackSamples[i], b = this.trackSamples[(i + 1) % samples];
       const vx = b.x - a.x, vz = b.z - a.z;
       const segmentLengthSq = vx * vx + vz * vz;
@@ -119,6 +120,13 @@ export class Vehicle {
       const dx = this.position.x - (a.x + vx * fraction), dz = this.position.z - (a.z + vz * fraction);
       const distanceSq = dx * dx + dz * dz;
       if (distanceSq < bestSq) { bestSq = distanceSq; bestT = (i + fraction) / samples; }
+    };
+    // Keep projection on the nearby branch at figure-eight crossings, and
+    // avoid scanning the full circuit for every car at each 120 Hz step.
+    const previousSample = Math.round(this.distance / trackLength * samples);
+    for (let offset = -28; offset <= 28; offset++) testSegment(previousSample + offset);
+    if (bestSq > 85 * 85) {
+      for (let i = 0; i < samples; i++) testSegment(i);
     }
     const center = trackCurve.getPointAt(bestT);
     const tangent = trackCurve.getTangentAt(bestT).normalize();
