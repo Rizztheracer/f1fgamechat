@@ -197,7 +197,7 @@ function showRaceResults() {
   const order = [
     { name: 'YOU · APX-26', progress: playerProgress, time: elapsed, isPlayer: true },
     ...rivals.map((rival) => ({ name: rival.name, progress: rival.progress, time: rival.finishTime, isPlayer: false })),
-  ].sort((a, b) => b.progress - a.progress);
+  ].sort((a, b) => (b.progress - a.progress) || ((a.time ?? Infinity) - (b.time ?? Infinity)));
   const position = order.findIndex((entry) => entry.isPlayer) + 1;
   $('result-heading').textContent = `P${position} · ${position === 1 ? 'WINNER' : 'CLASSIFIED'}`;
   $('result-list').innerHTML = order.map((entry, index) => `<div class="result-row"><span><b>${String(index + 1).padStart(2, '0')}</b>${entry.name}</span><strong>${entry.isPlayer || entry.time !== null ? format(entry.time ?? 0) : `${Math.floor(entry.progress / trackLength)}/${raceLaps} LAPS`}</strong></div>`).join('');
@@ -206,7 +206,7 @@ function showRaceResults() {
 function updateRacePosition() {
   if (!quickRace) { $('position').textContent = '1 / 1'; return; }
   const playerProgress = (lap - 1) * trackLength + car.distance;
-  const position = 1 + rivals.filter((rival) => rival.progress > playerProgress).length;
+  const position = 1 + rivals.filter((rival) => rival.progress >= playerProgress).length;
   $('position').textContent = `${position} / ${rivals.length + 1}`;
 }
 
@@ -216,7 +216,7 @@ function sampleCar(time: number): GhostSample {
 }
 
 function updateGhost() {
-  if (mode !== 'racing' || !ghostEnabled || bestTrace.length < 2) { scene.setGhostPose(null); return; }
+  if (mode !== 'racing' || quickRace || !ghostEnabled || bestTrace.length < 2) { scene.setGhostPose(null); return; }
   const time = elapsed - lapStart;
   if (time > bestTrace[bestTrace.length - 1].time) { scene.setGhostPose(null); return; }
   while (ghostIndex + 1 < bestTrace.length && bestTrace[ghostIndex + 1].time < time) ghostIndex++;
