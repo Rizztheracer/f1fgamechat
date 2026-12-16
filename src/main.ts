@@ -1,6 +1,6 @@
 import './style.css';
 import { Scene } from './scene';
-import { Vehicle } from './vehicle';
+import { Vehicle, type CarSetup, type TireCompound } from './vehicle';
 import { EngineAudio } from './audio';
 import { trackCurve, trackLength } from './track';
 
@@ -15,6 +15,14 @@ const savedBest = () => {
   try { const value = Number(localStorage.getItem('apex-best-lap')); return Number.isFinite(value) && value > 0 ? value : Infinity; }
   catch { return Infinity; }
 };
+const savedSetup = (): CarSetup => {
+  try {
+    const saved = JSON.parse(localStorage.getItem('apex-car-setup') || '{}') as Partial<CarSetup>;
+    const tireCompound: TireCompound = ['soft', 'medium', 'hard', 'wet'].includes(saved.tireCompound || '') ? saved.tireCompound as TireCompound : 'medium';
+    return { tireCompound, brakeBias: Number.isFinite(saved.brakeBias) ? Math.max(0.5, Math.min(0.7, saved.brakeBias!)) : 0.58, aero: Number.isFinite(saved.aero) ? Math.max(0.65, Math.min(1.35, saved.aero!)) : 1 };
+  } catch { return { tireCompound: 'medium', brakeBias: 0.58, aero: 1 }; }
+};
+const setup = savedSetup();
 
 const mapSamples = Array.from({ length: 180 }, (_, i) => trackCurve.getPointAt(i / 180));
 const mapBounds = mapSamples.reduce((b, p) => ({ minX: Math.min(b.minX, p.x), maxX: Math.max(b.maxX, p.x), minZ: Math.min(b.minZ, p.z), maxZ: Math.max(b.maxZ, p.z) }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
@@ -38,20 +46,21 @@ app.innerHTML = `
     <p class="intro">Brake late. Find your line.<br>Make every lap count at Monza.</p>
     <div class="quick-stats"><div><strong>${(trackLength / 1000).toFixed(2)}</strong><span>KM / LAP</span></div><div><strong>11</strong><span>CORNERS</span></div><div><strong>SOLO</strong><span>TIME TRIAL</span></div></div>
     <button class="play-button" id="drive"><span>START NEW SESSION</span><b>↗</b></button>
-    <div class="menu-actions"><button id="camera-btn">CAMERA <span>CHASE</span></button><button id="settings-btn">CONTROLS <span>WASD</span></button></div>
+    <div class="menu-actions"><button id="camera-btn">CAMERA <span>CHASE</span></button><button id="settings-btn">SETUP <span>CAR + CONTROLS</span></button></div>
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
   </section>
   <section class="notes-card"><div class="notes-head"><span>MONZA CIRCUIT</span><b>ROUND 01</b></div><div class="track-map-wrap"><svg class="track-map" viewBox="0 0 180 100" role="img" aria-label="Monza circuit map"><path class="map-shadow" d="${trackPath}"/><path class="map-line" d="${trackPath}"/><circle id="map-marker" r="3.2" cx="8" cy="8"/></svg></div><div class="note-row"><span>PERSONAL BEST</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>TIME TRIAL</strong></div><div class="corner-label">START / FINISH <span>·</span> CURVA GRANDE</div></section>
-  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
+  <section class="race-hud" id="hud"><div class="hud-top"><div class="lap-box"><span>LAP</span><b id="lap">01</b><small>/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">MONZA <i>·</i> TIME TRIAL</div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b><small>TYRES <b id="tire-readout">MEDIUM · 100%</b></small></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
   <div class="countdown" id="countdown" aria-live="assertive"></div>
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="toast" id="toast">LAP COMPLETE</div>
-  <div class="settings-pop" id="settings"><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
+  <div class="settings-pop" id="settings"><b>CAR SETUP &amp; CONTROLS</b><label class="setup-field">TIRE COMPOUND<select id="tire-compound"><option value="soft" ${setup.tireCompound === 'soft' ? 'selected' : ''}>SOFT · MAXIMUM GRIP / FAST WEAR</option><option value="medium" ${setup.tireCompound === 'medium' ? 'selected' : ''}>MEDIUM · BALANCED</option><option value="hard" ${setup.tireCompound === 'hard' ? 'selected' : ''}>HARD · LONG LIFE / LESS GRIP</option><option value="wet" ${setup.tireCompound === 'wet' ? 'selected' : ''}>WET · REDUCED DRY GRIP</option></select></label><label class="setup-field">BRAKE BIAS <span id="bias-readout">${Math.round(setup.brakeBias * 100)}% FRONT</span><input id="brake-bias" type="range" min="50" max="70" value="${Math.round(setup.brakeBias * 100)}"></label><label class="setup-field">AERO LOAD <span id="aero-readout">${Math.round(setup.aero * 100)}%</span><input id="aero-level" type="range" min="65" max="135" value="${Math.round(setup.aero * 100)}"></label><div class="setup-note">More aero adds high-speed grip and drag. Rearward brake bias can make the car rotate under braking.</div><b>DRIVING CONTROLS</b><span><strong>W / ↑</strong> ACCELERATE</span><span><strong>S / ↓</strong> BRAKE · HOLD TO REVERSE</span><span><strong>A/D · ←/→</strong> STEER THE CAR</span><span><strong>SPACE</strong> HANDBRAKE</span><span><strong>SHIFT / CTRL</strong> MANUAL UP / DOWN SHIFT</span><span><strong>T</strong> RETURN TO AUTO SHIFT</span><span><strong>C</strong> CHANGE CAMERA</span><span><strong>G</strong> TOGGLE PERSONAL-BEST GHOST</span><span><strong>R</strong> RESTART SESSION</span><button id="sound-toggle" class="sound-toggle">ENGINE SOUND: ON</button><button id="close-settings">GOT IT</button></div>
   <div class="touch-controls" id="touch-controls" aria-label="Touch driving controls"><button data-key="a" aria-label="Steer left">◀</button><button data-key="d" aria-label="Steer right">▶</button><span></span><button data-key="s" aria-label="Brake and reverse">▼</button><button data-key="w" aria-label="Accelerate">▲</button></div>`;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#world')!;
 const scene = new Scene(canvas);
 const car = new Vehicle();
+car.setSetup(setup);
 const sound = new EngineAudio();
 const keys = new Set<string>();
 let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMode = 'menu', pausedMode: SessionMode = 'racing', countdownTime = 5.8;
@@ -127,6 +136,18 @@ $('return-menu').addEventListener('click', returnToGarage);
 $('camera-btn').addEventListener('click', switchCamera);
 $('settings-btn').addEventListener('click', () => $('settings').classList.add('show'));
 $('close-settings').addEventListener('click', () => $('settings').classList.remove('show'));
+$('tire-compound').addEventListener('change', () => applySetup());
+$('brake-bias').addEventListener('input', () => applySetup());
+$('aero-level').addEventListener('input', () => applySetup());
+function applySetup() {
+  setup.tireCompound = ($('tire-compound') as HTMLSelectElement).value as TireCompound;
+  setup.brakeBias = Number(($('brake-bias') as HTMLInputElement).value) / 100;
+  setup.aero = Number(($('aero-level') as HTMLInputElement).value) / 100;
+  car.setSetup(setup);
+  $('bias-readout').textContent = `${Math.round(setup.brakeBias * 100)}% FRONT`;
+  $('aero-readout').textContent = `${Math.round(setup.aero * 100)}%`;
+  try { localStorage.setItem('apex-car-setup', JSON.stringify(setup)); } catch { /* Keep this session's setup if storage is unavailable. */ }
+}
 $('sound-toggle').addEventListener('click', () => { const enabled = sound.toggle(); $('sound-toggle').textContent = `ENGINE SOUND: ${enabled ? 'ON' : 'OFF'}`; });
 
 function finishLap() {
@@ -193,6 +214,7 @@ function frame(now: number) {
   $('throttle').style.height = `${car.throttle * 100}%`;
   $('brake').style.height = `${Math.max(car.brake, car.handbrake) * 100}%`;
   $('slip').textContent = `F ${Math.round(Math.abs(car.frontSlip) * 57.3)}° · R ${Math.round(Math.abs(car.rearSlip) * 57.3)}°`;
+  $('tire-readout').textContent = `${car.setup.tireCompound.toUpperCase()} · ${Math.round(car.tireCondition * 100)}%`;
   const sector = Math.floor((car.distance / trackLength) * 3) + 1;
   $('sector').textContent = `SECTOR 0${Math.min(sector, 3)}`;
   const marker = $('map-marker');
