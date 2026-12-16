@@ -27,14 +27,17 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
 - Touch screens: use the on-screen steering, brake, and accelerator buttons
 
+Choose **START QUICK RACE** for a three-lap event against four computer drivers or **PRACTICE / TIME TRIAL** to drive alone. The opponents steer through the same track and vehicle physics and have distinct pace and racing lines; car-to-car collision and avoidance behavior are not implemented yet.
+
 The session begins with a five-light countdown. The current lap timer and sector update during the drive, the circuit map follows the car, and the best completed lap plus a translucent replay ghost are saved in the browser. Press G to toggle the ghost. Engine and wind audio can be switched off in the controls panel.
 
-This is a single-player time trial with a simplified simulation model: tire slip, front/rear cornering forces, load transfer, aero drag and downforce, configurable brake bias, compound grip, tire wear, and combined tire-force limits affect the car. Setup choices are saved in the current browser. The cockpit camera includes a steering wheel and live digital dash. It is not a validated real-world simulator; wet tires are modeled as a distinct low-grip compound, but rain and wet track conditions are not implemented. Steering and throttle move the car freely through the 3D world; grass and runoff reduce grip and increase tire wear. The circuit is a custom Monza-inspired layout, not a surveyed replica. There are no AI opponents, multiplayer, accounts, or server leaderboards. Personal bests and their ghost replays stay in the current browser's local storage.
+The driving model is simplified: tire slip, front/rear cornering forces, load transfer, aero drag and downforce, configurable brake bias, compound grip, tire wear, and combined tire-force limits affect the car. Setup choices and personal lap data are saved in the current browser. The cockpit camera includes a steering wheel and live digital dash. It is not a validated real-world simulator; wet tires are modeled as a distinct low-grip compound, but rain and wet track conditions are not implemented. Steering and throttle move the car freely through the 3D world; grass and runoff reduce grip and increase tire wear. The circuit is a custom Monza-inspired layout, not a surveyed replica. AI is available in the three-lap quick race. Multiplayer, accounts, collisions, and server leaderboards are not implemented. Personal bests and their ghost replays stay in the current browser's local storage.
 
 ## Architecture
 
 - `src/track.ts` — circuit curve, length, and terrain height.
 - `src/vehicle.ts` — fixed-step acceleration, braking, player steering, and circuit projection.
+- `src/ai.ts` — computer racing drivers using look-ahead steering and corner-speed targets through the vehicle dynamics.
 - `src/physics.ts` — simplified fixed-step tire, braking, load-transfer, and aerodynamic calculations, including driver setup inputs.
 - `src/scene.ts` — Three.js road, low-poly terrain and scenery, car interior and live cockpit dash, cameras, start lights, skid marks, and ghost car.
 - `src/audio.ts` — synthesized engine and wind audio.
