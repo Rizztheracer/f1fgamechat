@@ -4,6 +4,7 @@ import { getTerrainHeight, trackCurve, trackLength } from './track';
 
 export type TireCompound = 'soft' | 'medium' | 'hard' | 'wet';
 export type CarSetup = { tireCompound: TireCompound; brakeBias: number; aero: number };
+export type DriverControls = { throttle: number; brake: number; steering: number; handbrake?: number };
 
 export class Vehicle {
   distance = 0;
@@ -49,11 +50,11 @@ export class Vehicle {
     };
   }
 
-  step(dt: number, keys: Set<string>): boolean {
-    this.throttle = +(keys.has('w') || keys.has('arrowup'));
-    this.brake = +(keys.has('s') || keys.has('arrowdown'));
-    this.handbrake = +(keys.has(' '));
-    const steerInput = +(keys.has('d') || keys.has('arrowright')) - +(keys.has('a') || keys.has('arrowleft'));
+  step(dt: number, keys: Set<string>, controls?: DriverControls): boolean {
+    this.throttle = controls ? Math.max(0, Math.min(1, controls.throttle)) : +(keys.has('w') || keys.has('arrowup'));
+    this.brake = controls ? Math.max(0, Math.min(1, controls.brake)) : +(keys.has('s') || keys.has('arrowdown'));
+    this.handbrake = controls?.handbrake ?? +(keys.has(' '));
+    const steerInput = controls ? Math.max(-1, Math.min(1, controls.steering)) : +(keys.has('d') || keys.has('arrowright')) - +(keys.has('a') || keys.has('arrowleft'));
     this.steer += (steerInput - this.steer) * Math.min(1, dt * 9);
 
     const absSpeed = Math.abs(this.speed);
@@ -117,11 +118,13 @@ export class Vehicle {
     return { position: this.position, tangent, heading: this.heading, right: new THREE.Vector3(tangent.z, 0, -tangent.x) };
   }
 
-  reset() {
-    this.position.copy(trackCurve.getPointAt(0));
+  reset(lateral = 0) {
+    const start = trackCurve.getPointAt(0);
     const tangent = trackCurve.getTangentAt(0).normalize();
+    const right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+    this.position.copy(start).addScaledVector(right, lateral);
     this.heading = Math.atan2(tangent.x, tangent.z);
-    this.distance = 0; this.lateral = 0; this.nearestTrackDistance = 0;
+    this.distance = 0; this.lateral = lateral; this.nearestTrackDistance = Math.abs(lateral);
     this.speed = 0; this.sideSpeed = 0; this.yawRate = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.handbrake = 0;
     this.frontSlip = 0; this.rearSlip = 0; this.manualShifting = false; this.gear = 1; this.rpm = 1_050;
     this.tireCondition = 1;
