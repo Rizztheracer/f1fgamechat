@@ -26,6 +26,7 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - R: restart the session
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
 - Touch screens: use the on-screen steering, brake, and accelerator buttons
+- Gamepads: left stick steers, right trigger accelerates, left trigger brakes, and A / Cross is the handbrake; keyboard input remains available alongside a connected pad
 
 Choose **START QUICK RACE** for a three-lap event against four computer drivers or **PRACTICE / TIME TRIAL** to drive alone. Opponents use the same vehicle physics, choose a clear lane when catching traffic, and slow down if boxed in. Cars can make contact and transfer momentum; the simplified contact model does not include damage or penalties.
 
