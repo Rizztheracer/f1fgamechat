@@ -44,7 +44,7 @@ export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt
   const steeringLock = 0.43 / (1 + absSpeed * 0.025);
   const steerAngle = input.steering * steeringLock * direction;
 
-  const reversing = input.brake > 0 && absSpeed < 1.1 && input.throttle < 0.05 && input.handbrake === 0;
+  const reversing = input.brake > 0 && absSpeed < 0.08 && input.throttle < 0.05 && input.handbrake === 0;
   const driveForce = reversing
     ? -4_200
     : input.throttle * Math.min(12_000, 690_000 / Math.max(absSpeed, 18)) * revLimiter;
@@ -88,12 +88,13 @@ export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt
   const longitudinalAcceleration = (frontLongitudinal + rearLongitudinal + aerodynamicDrag + rollingResistance) / mass + state.sideSpeed * state.yawRate;
   const lateralAcceleration = (frontLateral + rearLateral) / mass - speed * state.yawRate;
   const yawAcceleration = (frontAxle * frontLateral - rearAxle * rearLateral) / yawInertia;
-  const nextSpeed = clamp(speed + longitudinalAcceleration * dt, -32, 110);
+  let nextSpeed = clamp(speed + longitudinalAcceleration * dt, -32, 110);
+  if (serviceBrake > 0 && input.throttle < 0.05 && speed * nextSpeed <= 0) nextSpeed = 0;
   const nextSideSpeed = clamp(state.sideSpeed + lateralAcceleration * dt, -45, 45);
   const nextYawRate = clamp((state.yawRate + yawAcceleration * dt) * Math.max(0, 1 - dt * 0.08), -3.8, 3.8);
 
   return {
-    speed: Math.abs(nextSpeed) < 0.08 ? 0 : nextSpeed,
+    speed: Math.abs(nextSpeed) < 0.001 ? 0 : nextSpeed,
     sideSpeed: Math.abs(nextSideSpeed) < 0.025 ? 0 : nextSideSpeed,
     yawRate: Math.abs(nextYawRate) < 0.003 ? 0 : nextYawRate,
     heading: state.heading + nextYawRate * dt,
@@ -104,3 +105,4 @@ export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt
     lateralAcceleration,
   };
 }
+
