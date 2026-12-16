@@ -31,6 +31,21 @@ export class Vehicle {
   get steering() { return this.steer; }
   get lateralSpeed() { return this.sideSpeed; }
   get transmissionMode() { return this.manualShifting ? 'MANUAL' : 'AUTO'; }
+  get worldVelocity() {
+    const forwardX = Math.sin(this.heading), forwardZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading), rightZ = -Math.sin(this.heading);
+    return { x: forwardX * this.speed + rightX * this.sideSpeed, z: forwardZ * this.speed + rightZ * this.sideSpeed };
+  }
+
+  applyWorldCollision(deltaVelocityX: number, deltaVelocityZ: number, correctionX: number, correctionZ: number) {
+    this.position.x += correctionX; this.position.z += correctionZ;
+    const forwardX = Math.sin(this.heading), forwardZ = Math.cos(this.heading);
+    const rightX = Math.cos(this.heading), rightZ = -Math.sin(this.heading);
+    this.speed += deltaVelocityX * forwardX + deltaVelocityZ * forwardZ;
+    const lateralImpulse = deltaVelocityX * rightX + deltaVelocityZ * rightZ;
+    this.sideSpeed += lateralImpulse;
+    this.yawRate = Math.max(-3.8, Math.min(3.8, this.yawRate + lateralImpulse * 0.08));
+  }
 
   constructor() {
     this.position = trackCurve.getPointAt(0);
