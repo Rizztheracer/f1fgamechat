@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Vehicle } from './vehicle';
-import { getTerrainHeight, trackCurve } from './track';
+import { getTerrainHeight, trackCurve, trackLength } from './track';
 
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
@@ -189,10 +189,23 @@ export class Scene {
     const red = new THREE.MeshLambertMaterial({ color: '#d85343', side: THREE.DoubleSide });
     makeRibbon(8.0, -0.05, shoulder); makeRibbon(6.6, 0.015, asphalt);
     makeRibbon(0.12, 0.03, cream, -6.48); makeRibbon(0.12, 0.03, cream, 6.48);
-    for (let i = 0; i < 240; i++) {
-      const t = i / 240, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
-      for (const side of [-1, 1]) { const curb = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.14, 0.9), i % 2 === 0 ? red : cream); curb.position.copy(center).addScaledVector(right, side * 6.78); curb.position.y = 0.1; curb.rotation.y = Math.atan2(tangent.x, tangent.z); this.scene.add(curb); }
+    const curbSegments = 800, curbLength = trackLength / curbSegments * 1.04;
+    const redCurbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.14, curbLength), red, curbSegments);
+    const creamCurbs = new THREE.InstancedMesh(new THREE.BoxGeometry(0.98, 0.14, curbLength), cream, curbSegments);
+    const curbDummy = new THREE.Object3D(); let redCount = 0, creamCount = 0;
+    for (let i = 0; i < curbSegments; i++) {
+      const t = i / curbSegments, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize();
+      const right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize();
+      for (const side of [-1, 1]) {
+        curbDummy.position.copy(center).addScaledVector(right, side * 6.82); curbDummy.position.y = 0.1;
+        curbDummy.rotation.set(0, Math.atan2(tangent.x, tangent.z), 0); curbDummy.scale.set(1, 1, 1); curbDummy.updateMatrix();
+        if (i % 2 === 0) redCurbs.setMatrixAt(redCount++, curbDummy.matrix);
+        else creamCurbs.setMatrixAt(creamCount++, curbDummy.matrix);
+      }
     }
+    redCurbs.count = redCount; creamCurbs.count = creamCount;
+    redCurbs.instanceMatrix.needsUpdate = true; creamCurbs.instanceMatrix.needsUpdate = true;
+    this.scene.add(redCurbs, creamCurbs);
     const pit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 58), new THREE.MeshLambertMaterial({ color: '#c5bfa9' })); pit.position.set(-18, 0.05, -28); this.scene.add(pit);
     const start = trackCurve.getPointAt(0), startTan = trackCurve.getTangentAt(0).normalize();
     const line = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.035, 0.45), new THREE.MeshBasicMaterial({ color: '#f4f1e6' })); line.position.copy(start); line.position.y = 0.06; line.rotation.y = Math.atan2(startTan.x, startTan.z); this.scene.add(line);
