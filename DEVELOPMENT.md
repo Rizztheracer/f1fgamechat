@@ -6,6 +6,8 @@
 
 The pure `stepVehicleDynamics` function in `src/physics.ts` handles the current simplified bicycle model. It computes front and rear slip angles, lateral tire forces, longitudinal drive and brake forces, load transfer, aerodynamic drag and downforce, combined tire-force limits, yaw response, and lateral velocity. `src/vehicle.ts` owns player inputs, automatic/manual gearing, world integration, and track projection.
 
+`src/ai.ts` uses look-ahead steering and a curvature-derived corner-speed target for four single-player opponents. It drives those cars through the same `Vehicle` and physics code as the player. A three-lap quick race sorts by completed laps and circuit distance. Opponents do not yet collide with or actively avoid each other or the player.
+
 ## Current handling parameters
 
 These are game tuning values, not measured telemetry from a real car:
