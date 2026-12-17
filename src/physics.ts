@@ -14,6 +14,7 @@ export type DriverInput = {
   offroad: number;
   brakeBias: number;
   aero: number;
+  fuelMass?: number;
 };
 
 export type DynamicsResult = DynamicsState & {
@@ -29,7 +30,7 @@ const signWithRest = (value: number) => Math.abs(value) < 0.15 ? 1 : Math.sign(v
 
 /** Fixed-step bicycle dynamics with load transfer and a friction-limited tire model. */
 export function stepVehicleDynamics(state: DynamicsState, input: DriverInput, dt: number, surfaceGrip: number): DynamicsResult {
-  const mass = 800;
+  const mass = 800 + Math.max(0, input.fuelMass ?? 0);
   const gravity = 9.81;
   const wheelbase = 3.55;
   const frontAxle = 1.72;
