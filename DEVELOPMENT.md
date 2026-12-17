@@ -10,6 +10,8 @@ Fuel load ranges from 12 to 65 kg and adds to the 800 kg base vehicle mass. Fuel
 
 `src/ai.ts` uses look-ahead steering and a curvature-derived corner-speed target for four single-player opponents. It drives those cars through the same `Vehicle` and physics code as the player, checks nearby traffic, eases toward a clear passing lane, and slows when blocked. Casual, Standard, and Expert settings scale opponent pace. Race length can be set to three, five, or ten laps and is saved with the difficulty preference in browser storage. `src/collision.ts` uses oriented-box overlap checks and a modest impulse/separation response for car contacts. The model has no damage, yellow flags, or stewarding. Results sort by completed laps and circuit distance.
 
+`src/main.ts` divides each lap into three equal-distance sectors. It records elapsed time at each boundary, updates the saved per-track best for that sector, and compares the active split with that best in the HUD. These sector bests are browser-local and are independent of the full-lap personal best.
+
 ## Current handling parameters
 
 These are game tuning values, not measured telemetry from a real car:
