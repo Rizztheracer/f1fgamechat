@@ -23,6 +23,7 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - T: return to automatic shifting
 - C: cycle chase, far, cockpit, and nose cameras
 - Garage setup: choose soft, medium, hard, or wet tires; adjust brake bias, aero load, and starting fuel
+- Graphics: choose Auto, Low, Medium, or High. Auto scales render resolution based on recent frame rate; graphics settings do not affect vehicle physics.
 - E: hold for five seconds while stopped in the marked pit box to refuel and fit fresh tires
 - R: restart the session
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
@@ -52,3 +53,4 @@ The driving model is simplified: tire slip, front/rear cornering forces, load tr
 Push this project to a GitHub repository on the `main` branch. The included Actions workflow installs dependencies, type-checks and builds the site, then deploys `dist` to GitHub Pages. In the repository, open **Settings → Pages** and set the source to **GitHub Actions**. The workflow automatically uses the repository subpath for project pages.
 
 The first successful deployment URL is shown in the workflow run and in the `github-pages` environment. GitHub Pages hosts only the static frontend. Production multiplayer/auth requires a separately hosted backend and persistent database; none is included in this Phase 1 prototype.
+
