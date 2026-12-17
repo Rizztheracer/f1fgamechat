@@ -210,6 +210,8 @@ export class Scene {
     const pitPose = getTrackPose(-30, -12);
     const pit = new THREE.Mesh(new THREE.BoxGeometry(9, 0.12, 58), new THREE.MeshLambertMaterial({ color: '#c5bfa9' }));
     pit.position.copy(pitPose.position); pit.position.y = 0.05; pit.rotation.y = pitPose.heading; this.scene.add(pit);
+    const pitBox = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.045, 8), new THREE.MeshBasicMaterial({ color: '#edbf42' }));
+    pitBox.position.copy(pitPose.position); pitBox.position.y = 0.13; pitBox.rotation.y = pitPose.heading; this.scene.add(pitBox);
     const line = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.035, 0.45), new THREE.MeshBasicMaterial({ color: '#f4f1e6' })); line.position.copy(start); line.position.y = 0.06; line.rotation.y = Math.atan2(startTan.x, startTan.z); this.scene.add(line);
     const gantry = new THREE.Group();
     const structure = new THREE.MeshStandardMaterial({ color: '#202622', roughness: 0.82, flatShading: true });
