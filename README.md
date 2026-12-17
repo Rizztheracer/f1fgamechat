@@ -22,7 +22,8 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - Shift / Ctrl: switch to manual mode and shift up / down
 - T: return to automatic shifting
 - C: cycle chase, far, cockpit, and nose cameras
-- Garage setup: choose soft, medium, hard, or wet tires; adjust brake bias and aero load
+- Garage setup: choose soft, medium, hard, or wet tires; adjust brake bias, aero load, and starting fuel
+- E: hold for five seconds while stopped in the marked pit box to refuel and fit fresh tires
 - R: restart the session
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
 - Touch screens: use the on-screen steering, brake, and accelerator buttons
@@ -32,12 +33,12 @@ Choose **START QUICK RACE** for a three-, five-, or ten-lap event against four c
 
 The session begins with a five-light countdown. The current lap timer and sector update during the drive, the circuit map follows the car, and the best completed lap plus a translucent replay ghost are saved in the browser. Press G to toggle the ghost. Engine and wind audio can be switched off in the controls panel.
 
-The driving model is simplified: tire slip, front/rear cornering forces, load transfer, aero drag and downforce, configurable brake bias, compound grip, tire wear, and combined tire-force limits affect the car. Setup choices and personal lap data are saved in the current browser. The cockpit camera includes a steering wheel and live digital dash. It is not a validated real-world simulator; wet tires are modeled as a distinct low-grip compound, but rain and wet track conditions are not implemented. Steering and throttle move the car freely through the 3D world; grass and runoff reduce grip and increase tire wear. Both circuits are authored approximations, not surveyed replicas. Multiplayer, accounts, damage, and server leaderboards are not implemented. Personal bests and their ghost replays stay in the current browser's local storage, separately for each circuit.
+The driving model is simplified: tire slip, front/rear cornering forces, load transfer, aero drag and downforce, configurable brake bias, compound grip, tire wear, fuel consumption, fuel mass, and combined tire-force limits affect the car. A marked pit box supports a five-second refuel and tire service. Setup choices and personal lap data are saved in the current browser. The cockpit camera includes a steering wheel and live digital dash. It is not a validated real-world simulator; wet tires are modeled as a distinct low-grip compound, but rain and wet track conditions are not implemented. Steering and throttle move the car freely through the 3D world; grass and runoff reduce grip and increase tire wear. Both circuits are authored approximations, not surveyed replicas. Multiplayer, accounts, damage, and server leaderboards are not implemented. Personal bests and their ghost replays stay in the current browser's local storage, separately for each circuit.
 
 ## Architecture
 
 - `src/track.ts` — selected circuit geometry, metadata, length, and terrain height for the Monza-style route and schematic Suzuka-inspired figure eight.
-- `src/vehicle.ts` — fixed-step acceleration, braking, player steering, and circuit projection.
+- `src/vehicle.ts` — fixed-step acceleration, braking, player steering, circuit projection, fuel use, fuel mass, and pit service.
 - `src/ai.ts` — computer racing drivers using look-ahead steering, corner-speed targets, and clear-lane passing behavior.
 - `src/collision.ts` — lightweight oriented-car contact detection and momentum transfer for quick races.
 - `src/physics.ts` — simplified fixed-step tire, braking, load-transfer, and aerodynamic calculations, including driver setup inputs.
