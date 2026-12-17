@@ -3,7 +3,7 @@ import { stepVehicleDynamics } from './physics';
 import { getTerrainHeight, trackCurve, trackLength } from './track';
 
 export type TireCompound = 'soft' | 'medium' | 'hard' | 'wet';
-export type CarSetup = { tireCompound: TireCompound; brakeBias: number; aero: number };
+export type CarSetup = { tireCompound: TireCompound; brakeBias: number; aero: number; fuelLoadKg: number };
 export type DriverControls = { throttle: number; brake: number; steering: number; handbrake?: number };
 
 export class Vehicle {
@@ -18,7 +18,9 @@ export class Vehicle {
   frontSlip = 0;
   rearSlip = 0;
   tireCondition = 1;
-  setup: CarSetup = { tireCompound: 'medium', brakeBias: 0.58, aero: 1 };
+  setup: CarSetup = { tireCompound: 'medium', brakeBias: 0.58, aero: 1, fuelLoadKg: 32 };
+  fuelKg = 32;
+  pitServiceProgress = 0;
   private steer = 0;
   private sideSpeed = 0;
   private yawRate = 0;
@@ -31,6 +33,20 @@ export class Vehicle {
   get steering() { return this.steer; }
   get lateralSpeed() { return this.sideSpeed; }
   get transmissionMode() { return this.manualShifting ? 'MANUAL' : 'AUTO'; }
+  get fuelFraction() { return this.fuelKg / Math.max(this.setup.fuelLoadKg, 0.1); }
+  private get pitDistanceError() {
+    let difference = this.distance - (trackLength - 30);
+    if (difference > trackLength / 2) difference -= trackLength;
+    else if (difference < -trackLength / 2) difference += trackLength;
+    return difference;
+  }
+  get inPitLane() { return Math.abs(this.pitDistanceError) < 34 && Math.abs(this.lateral + 12) < 5.2; }
+  get stoppedInPitBox() { return Math.abs(this.pitDistanceError) < 3.5 && Math.abs(this.lateral + 12) < 3.1 && Math.abs(this.speed) < 1.15; }
+  get pitPrompt() {
+    if (!this.inPitLane) return '';
+    if (this.stoppedInPitBox) return `HOLD E · PIT SERVICE ${Math.min(100, Math.round(this.pitServiceProgress / 5 * 100))}%`;
+    return 'PIT LANE · STOP IN THE BOX';
+  }
   get worldVelocity() {
     const forwardX = Math.sin(this.heading), forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading), rightZ = -Math.sin(this.heading);
@@ -62,11 +78,14 @@ export class Vehicle {
       tireCompound: setup.tireCompound,
       brakeBias: Math.max(0.5, Math.min(0.7, setup.brakeBias)),
       aero: Math.max(0.65, Math.min(1.35, setup.aero)),
+      fuelLoadKg: Math.max(12, Math.min(65, setup.fuelLoadKg)),
     };
+    this.fuelKg = Math.min(this.fuelKg, this.setup.fuelLoadKg);
   }
 
   step(dt: number, keys: Set<string>, controls?: DriverControls): boolean {
     this.throttle = controls ? Math.max(0, Math.min(1, controls.throttle)) : +(keys.has('w') || keys.has('arrowup'));
+    if (this.fuelKg <= 0) this.throttle = 0;
     this.brake = controls ? Math.max(0, Math.min(1, controls.brake)) : +(keys.has('s') || keys.has('arrowdown'));
     this.handbrake = controls?.handbrake ?? +(keys.has(' '));
     const steerInput = controls ? Math.max(-1, Math.min(1, controls.steering)) : +(keys.has('d') || keys.has('arrowright')) - +(keys.has('a') || keys.has('arrowleft'));
@@ -83,7 +102,7 @@ export class Vehicle {
     const surfaceGrip = (offroad < 0.08 ? compoundGrip : compoundGrip - offroad * 1.12) * (0.7 + 0.3 * this.tireCondition);
     const dynamics = stepVehicleDynamics(
       { speed: this.speed, sideSpeed: this.sideSpeed, yawRate: this.yawRate, heading: this.heading },
-      { throttle: this.throttle, brake: this.brake, steering: this.steer, handbrake: this.handbrake, gear: this.gear, offroad, brakeBias: this.setup.brakeBias, aero: this.setup.aero },
+      { throttle: this.fuelKg > 0 ? this.throttle : 0, brake: this.brake, steering: this.steer, handbrake: this.handbrake, gear: this.gear, offroad, brakeBias: this.setup.brakeBias, aero: this.setup.aero, fuelMass: this.fuelKg },
       dt,
       surfaceGrip,
     );
@@ -97,6 +116,7 @@ export class Vehicle {
     const slipWear = Math.max(0, Math.abs(this.frontSlip) + Math.abs(this.rearSlip) - 0.06);
     const wearRate = { soft: 1.4, medium: 1, hard: 0.72, wet: 1.12 }[this.setup.tireCompound];
     this.tireCondition = Math.max(0.45, this.tireCondition - dt * (0.00012 + slipWear * 0.0028) * wearRate * (1 + offroad * 1.7));
+    this.fuelKg = Math.max(0, this.fuelKg - dt * (0.002 + this.throttle * (0.022 + 0.006 * Math.min(absSpeed / 110, 1))));
 
     const forwardX = Math.sin(this.heading), forwardZ = Math.cos(this.heading);
     const rightX = Math.cos(this.heading), rightZ = -Math.sin(this.heading);
@@ -106,6 +126,17 @@ export class Vehicle {
     const previousDistance = this.distance;
     this.updateTrackPosition();
     return this.speed > 0 && previousDistance > trackLength * 0.9 && this.distance < trackLength * 0.1;
+  }
+
+  servicePitStop(dt: number, requested: boolean) {
+    if (!this.stoppedInPitBox || !requested) { this.pitServiceProgress = 0; return false; }
+    this.pitServiceProgress += dt;
+    if (this.pitServiceProgress < 5) return false;
+    this.fuelKg = this.setup.fuelLoadKg;
+    this.tireCondition = 1;
+    this.frontSlip = 0; this.rearSlip = 0; this.sideSpeed = 0; this.yawRate = 0; this.speed = 0;
+    this.pitServiceProgress = 0;
+    return true;
   }
 
   private updateTrackPosition() {
@@ -150,6 +181,6 @@ export class Vehicle {
     this.distance = 0; this.lateral = lateral; this.nearestTrackDistance = Math.abs(lateral);
     this.speed = 0; this.sideSpeed = 0; this.yawRate = 0; this.steer = 0; this.throttle = 0; this.brake = 0; this.handbrake = 0;
     this.frontSlip = 0; this.rearSlip = 0; this.manualShifting = false; this.gear = 1; this.rpm = 1_050;
-    this.tireCondition = 1;
+    this.tireCondition = 1; this.fuelKg = this.setup.fuelLoadKg; this.pitServiceProgress = 0;
   }
 }
