@@ -31,12 +31,15 @@ The model treats front and rear axles as combined tire-force groups. Tire wear i
 
 ## Rendering and performance
 
+Graphics quality can be set to Auto, Low, Medium, or High in the setup panel. The setting changes renderer pixel ratio only, leaving fixed-step physics unchanged. Auto samples frame rate every 2.5 seconds, lowering resolution below 43 FPS and cautiously raising it above 57 FPS within device limits. Low caps pixel ratio at 0.75 for lower-end hardware; Medium caps it at 1.0; High uses the device ratio up to 1.4. The selected mode is saved in browser storage.
+
 The cockpit camera shows a modeled steering wheel, shift controls, and a small canvas-driven speed/gear/RPM display. Instrument texture updates are limited to about 7.5 Hz and only run in cockpit view.
 
-The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection checks 57 nearby segments per physics step and searches the full 1,024-segment circuit only after a large off-track excursion. Staying near the previous projection prevents progress jumps at the schematic Suzuka crossover. Low/medium/high presets and automatic resolution scaling are not implemented yet.
+The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection checks 57 nearby segments per physics step and searches the full 1,024-segment circuit only after a large off-track excursion. Staying near the previous projection prevents progress jumps at the schematic Suzuka crossover. Environment LOD, scenery density scaling, and automatic shadow adjustment are not implemented yet; the scene currently disables shadow maps.
 
 ## Build and deploy
 
 - `npm run build` runs the TypeScript check and Vite production build.
 - GitHub Actions deploys the `main` branch to GitHub Pages after a successful build.
 - GitHub Pages serves only the single-player client. Multiplayer, accounts, career records, and leaderboards need a separately hosted server and persistent database; they are not implemented.
+
