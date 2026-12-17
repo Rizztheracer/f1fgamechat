@@ -23,7 +23,7 @@ Open the local URL printed by Vite. Production output is created with `npm run b
 - T: return to automatic shifting
 - C: cycle chase, far, cockpit, and nose cameras
 - Garage setup: choose soft, medium, hard, or wet tires; adjust brake bias, aero load, and starting fuel
-- Graphics: choose Auto, Low, Medium, or High. Auto scales render resolution based on recent frame rate; graphics settings do not affect vehicle physics.
+- Graphics: choose Auto, Low, Medium, or High. Auto adjusts resolution and scenery density from recent frame rate; graphics settings do not affect vehicle physics.
 - E: hold for five seconds while stopped in the marked pit box to refuel and fit fresh tires
 - R: restart the session
 - Escape or pause button: pause; use the pause screen to resume, restart, or return to the garage
