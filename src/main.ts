@@ -15,6 +15,15 @@ const format = (seconds: number) => {
 };
 const bestKey = `apex-best-lap:${trackId}`;
 const ghostKey = `apex-best-ghost:${trackId}`;
+const sectorKey = `apex-best-sectors:${trackId}`;
+type SectorTimes = [number | null, number | null, number | null];
+const savedBestSectors = (): SectorTimes => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(sectorKey) || '[]') as unknown;
+    if (!Array.isArray(saved)) return [null, null, null];
+    return [0, 1, 2].map((index) => Number.isFinite(saved[index]) && saved[index] > 0 ? saved[index] : null) as SectorTimes;
+  } catch { return [null, null, null]; }
+};
 const savedBest = () => {
   try { const value = Number(localStorage.getItem(bestKey) ?? (trackId === 'monza' ? localStorage.getItem('apex-best-lap') : null)); return Number.isFinite(value) && value > 0 ? value : Infinity; }
   catch { return Infinity; }
@@ -73,7 +82,7 @@ app.innerHTML = `
     <div class="car-label"><span class="car-dot"></span><span><b>APX-26</b><small>OPEN-WHEEL FORMULA</small></span><strong>01</strong></div>
   </section>
   <section class="notes-card"><div class="notes-head"><span>${trackName.replace('*', '')} CIRCUIT${trackId === 'suzuka' ? ' · APPROX.' : ''}</span><b>ROUND 01</b></div><div class="track-map-wrap"><svg class="track-map" viewBox="0 0 180 100" role="img" aria-label="${trackName.replace('*', '')} circuit map"><path class="map-shadow" d="${trackPath}"/><path class="map-line" d="${trackPath}"/><circle id="map-marker" r="3.2" cx="8" cy="8"/></svg></div><div class="note-row"><span>PERSONAL BEST</span><strong id="best">—:—.———</strong></div><div class="note-row"><span>SESSION</span><strong>TIME TRIAL</strong></div><div class="corner-label">${trackId === 'suzuka' ? 'SCHEMATIC LAYOUT · FIGURE EIGHT' : 'START / FINISH · CURVA GRANDE'}</div></section>
-  <section class="race-hud" id="hud"><div class="hud-top"><div class="position-box"><span>POSITION</span><b id="position">1 / 1</b></div><div class="lap-box"><span>LAP</span><b id="lap">01</b><small id="lap-count">/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">${trackName.replace('*', '')} <i>·</i> <span id="session-label">TIME TRIAL</span></div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="fuel-box"><div><span>FUEL</span><strong id="fuel-hud">32.0 KG</strong></div><i><b id="fuelbar"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b><small>TYRES <b id="tire-readout">MEDIUM · 100%</b></small></div><div class="sector-pill" id="sector">SECTOR 01</div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>E</kbd> PIT SERVICE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
+  <section class="race-hud" id="hud"><div class="hud-top"><div class="position-box"><span>POSITION</span><b id="position">1 / 1</b></div><div class="lap-box"><span>LAP</span><b id="lap">01</b><small id="lap-count">/ ∞</small></div><div class="timer-box"><span>TIME</span><b id="time">00:00.000</b></div><div class="hud-track">${trackName.replace('*', '')} <i>·</i> <span id="session-label">TIME TRIAL</span></div></div><div class="speed-box"><strong id="speed">000</strong><span>KM/H</span><div class="gear-box">GEAR <b id="gear">1</b><small id="transmission">AUTO</small></div></div><div class="rpm-box"><div><span>ENGINE RPM</span><b id="rpm">1050</b></div><div class="rpm-track"><i id="rpmbar"></i></div></div><div class="inputs"><span>THR</span><i><b id="throttle"></b></i><span>BRK</span><i><b id="brake"></b></i></div><div class="fuel-box"><div><span>FUEL</span><strong id="fuel-hud">32.0 KG</strong></div><i><b id="fuelbar"></b></i></div><div class="slip-box">TIRE SLIP <b id="slip">F 0° · R 0°</b><small>TYRES <b id="tire-readout">MEDIUM · 100%</b></small></div><div class="sector-pill"><span id="sector-label">SECTOR 01</span><b id="sector-time">00:00.000</b><small id="sector-best">PB —:—.———</small></div><div class="bottom-hint"><kbd>W</kbd> THROTTLE &nbsp;<kbd>A</kbd><kbd>D</kbd> STEER &nbsp;<kbd>S</kbd> BRAKE/REVERSE &nbsp;<kbd>SPACE</kbd> HANDBRAKE <span>·</span> <kbd>E</kbd> PIT SERVICE <span>·</span> <kbd>SHIFT</kbd>/<kbd>CTRL</kbd> GEAR <span>·</span> <kbd>C</kbd> CAMERA <span>·</span> <kbd>G</kbd> GHOST</div></section>
   <div class="countdown" id="countdown" aria-live="assertive"></div>
   <div class="pause-overlay" id="pause-overlay"><div class="pause-card"><span class="kicker">SESSION PAUSED</span><h2>TAKE A BREATHER</h2><button class="play-button" id="resume"><span>RESUME DRIVE</span><b>▶</b></button><button class="secondary-button" id="restart">RESTART SESSION</button><button class="secondary-button" id="return-menu">RETURN TO GARAGE</button></div></div>
   <div class="pause-overlay" id="results-overlay"><div class="pause-card results-card"><span class="kicker">${trackName.replace('*', '')} · RACE COMPLETE</span><h2 id="result-heading">RACE RESULTS</h2><div id="result-list" class="result-list"></div><button class="play-button" id="race-again"><span>RACE AGAIN</span><b>↗</b></button><button class="secondary-button" id="results-garage">RETURN TO GARAGE</button></div></div>
@@ -92,6 +101,8 @@ let previous = performance.now(), accumulator = 0, elapsed = 0, mode: SessionMod
 let lap = 1, lapStart = 0, best = savedBest(), toastTimeout = 0, quickRace = false;
 let raceLaps = raceOptions.laps;
 let rivals: ComputerDriver[] = [];
+let bestSectors = savedBestSectors();
+let sectorIndex = 0, sectorStartElapsed = 0;
 let activeTrace: GhostSample[] = [], traceSampledAt = 0, ghostIndex = 0, ghostEnabled = true;
 let bestTrace: GhostSample[] = [];
 try {
@@ -113,7 +124,7 @@ function setMode(next: SessionMode) {
   if (next === 'menu') $('settings').classList.remove('show');
 }
 function startSession(withRivals = quickRace) {
-  sound.start(); keys.clear(); quickRace = withRivals; raceLaps = raceOptions.laps; car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0;
+  sound.start(); keys.clear(); quickRace = withRivals; raceLaps = raceOptions.laps; car.reset(); elapsed = 0; lap = 1; lapStart = 0; countdownTime = 5.8; activeTrace = []; traceSampledAt = 0; ghostIndex = 0; sectorIndex = 0; sectorStartElapsed = 0;
   rivals = quickRace ? [
     new ComputerDriver('A. Vega', 0.93 * racePace[raceOptions.difficulty], -5.4),
     new ComputerDriver('M. Vale', 0.98 * racePace[raceOptions.difficulty], -2.7),
@@ -249,12 +260,31 @@ function finishLap() {
   }
   lap++;
   lapStart = elapsed;
+  sectorIndex = 0; sectorStartElapsed = 0;
   activeTrace = [{ ...sampleCar(0) }]; traceSampledAt = 0; ghostIndex = 0;
   $('lap').textContent = String(lap).padStart(2, '0');
   $('toast').textContent = `LAP ${String(lap - 1).padStart(2, '0')} · ${format(lapTime)}`;
   $('toast').classList.add('show');
   window.clearTimeout(toastTimeout);
   toastTimeout = window.setTimeout(() => $('toast').classList.remove('show'), 2400);
+}
+
+function completeSector(index: number, splitTime: number) {
+  const currentBest = bestSectors[index];
+  if (splitTime <= 0 || (currentBest !== null && splitTime >= currentBest)) return;
+  bestSectors[index] = splitTime;
+  try { localStorage.setItem(sectorKey, JSON.stringify(bestSectors)); } catch { /* Sector bests remain available for this session. */ }
+}
+
+function updateSectorHud() {
+  const sectorNumber = Math.min(2, Math.floor(car.distance / trackLength * 3));
+  const currentElapsed = Math.max(0, elapsed - lapStart - sectorStartElapsed);
+  const sectorBest = bestSectors[sectorNumber];
+  $('sector-label').textContent = `SECTOR 0${sectorNumber + 1}`;
+  $('sector-time').textContent = format(currentElapsed);
+  $('sector-best').textContent = sectorBest === null
+    ? 'PB —:—.———'
+    : `PB ${format(sectorBest)} · ${currentElapsed - sectorBest >= 0 ? '+' : ''}${(currentElapsed - sectorBest).toFixed(3)}s`;
 }
 
 function showRaceResults() {
@@ -311,6 +341,12 @@ function frame(now: number) {
       for (const rival of rivals) rival.step(fixed, elapsed, raceLaps, field.filter((vehicle) => vehicle !== rival.vehicle));
       if (quickRace) resolveVehicleContacts(field);
       elapsed += fixed;
+      const sectorsCompleted = crossedLine ? 3 : Math.min(2, Math.floor(car.distance / trackLength * 3));
+      while (sectorIndex < sectorsCompleted) {
+        completeSector(sectorIndex, elapsed - lapStart - sectorStartElapsed);
+        sectorIndex++;
+        sectorStartElapsed = elapsed - lapStart;
+      }
       const lapElapsed = elapsed - lapStart;
       if (lapElapsed - traceSampledAt >= 0.1 || crossedLine) { activeTrace.push(sampleCar(lapElapsed)); traceSampledAt = lapElapsed; }
       if (crossedLine) {
@@ -340,8 +376,7 @@ function frame(now: number) {
   $('pit-prompt').classList.toggle('show', Boolean(car.pitPrompt));
   $('slip').textContent = `F ${Math.round(Math.abs(car.frontSlip) * 57.3)}° · R ${Math.round(Math.abs(car.rearSlip) * 57.3)}°`;
   $('tire-readout').textContent = `${car.setup.tireCompound.toUpperCase()} · ${Math.round(car.tireCondition * 100)}%`;
-  const sector = Math.floor((car.distance / trackLength) * 3) + 1;
-  $('sector').textContent = `SECTOR 0${Math.min(sector, 3)}`;
+  updateSectorHud();
   const marker = $('map-marker');
   const markerPoint = toMap(car.pose.position.x, car.pose.position.z);
   marker.setAttribute('cx', markerPoint.x.toFixed(1)); marker.setAttribute('cy', markerPoint.y.toFixed(1));
