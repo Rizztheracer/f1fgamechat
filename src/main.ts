@@ -277,7 +277,7 @@ function completeSector(index: number, splitTime: number) {
 }
 
 function updateSectorHud() {
-  const sectorNumber = Math.min(2, Math.floor(car.distance / trackLength * 3));
+  const sectorNumber = Math.max(0, Math.min(2, Math.floor(car.distance / trackLength * 3)));
   const currentElapsed = Math.max(0, elapsed - lapStart - sectorStartElapsed);
   const sectorBest = bestSectors[sectorNumber];
   $('sector-label').textContent = `SECTOR 0${sectorNumber + 1}`;
@@ -341,10 +341,15 @@ function frame(now: number) {
       for (const rival of rivals) rival.step(fixed, elapsed, raceLaps, field.filter((vehicle) => vehicle !== rival.vehicle));
       if (quickRace) resolveVehicleContacts(field);
       elapsed += fixed;
-      const sectorsCompleted = crossedLine ? 3 : Math.min(2, Math.floor(car.distance / trackLength * 3));
+      const currentSector = Math.max(0, Math.min(2, Math.floor(car.distance / trackLength * 3)));
+      const sectorsCompleted = crossedLine ? 3 : currentSector;
       while (sectorIndex < sectorsCompleted) {
         completeSector(sectorIndex, elapsed - lapStart - sectorStartElapsed);
         sectorIndex++;
+        sectorStartElapsed = elapsed - lapStart;
+      }
+      if (!crossedLine && currentSector < sectorIndex) {
+        sectorIndex = currentSector;
         sectorStartElapsed = elapsed - lapStart;
       }
       const lapElapsed = elapsed - lapStart;
