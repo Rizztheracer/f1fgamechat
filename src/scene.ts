@@ -33,8 +33,13 @@ export class Scene {
   private readonly focus = new THREE.Vector3();
   private graphicsQuality: GraphicsQuality = 'auto';
   private adaptivePixelRatio = 1.05;
+  private adaptiveDetail: 'low' | 'medium' | 'high' = 'medium';
   private qualitySampleTime = performance.now();
   private qualityFrameCount = 0;
+  private readonly vegetationMeshes: THREE.InstancedMesh[] = [];
+  private rockMesh?: THREE.InstancedMesh;
+  private readonly distancePosts: THREE.Mesh[] = [];
+  private readonly mountains: THREE.Mesh[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
@@ -73,7 +78,11 @@ export class Scene {
   get cameraName() { return ['CHASE', 'FAR', 'COCKPIT', 'NOSE'][this.cameraMode]; }
   setGraphicsQuality(quality: GraphicsQuality) {
     this.graphicsQuality = quality;
-    if (quality === 'auto') this.adaptivePixelRatio = Math.min(devicePixelRatio || 1, 1.05);
+    if (quality === 'auto') {
+      this.adaptivePixelRatio = Math.min(devicePixelRatio || 1, 1.05);
+      this.adaptiveDetail = 'medium';
+    }
+    this.applySceneDetail(quality === 'auto' ? this.adaptiveDetail : quality);
     this.applyPixelRatio();
   }
   toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 4; this.camera.fov = this.cameraMode === 2 ? 84 : this.cameraMode === 3 ? 76 : this.cameraMode === 1 ? 62 : 68; this.camera.updateProjectionMatrix(); }
@@ -98,8 +107,14 @@ export class Scene {
       if (sampleDuration >= 2500) {
         const fps = this.qualityFrameCount * 1000 / sampleDuration;
         const deviceLimit = Math.min(devicePixelRatio || 1, 1.35);
-        if (fps < 43) this.adaptivePixelRatio = Math.max(0.7, this.adaptivePixelRatio - 0.12);
-        else if (fps > 57) this.adaptivePixelRatio = Math.min(deviceLimit, this.adaptivePixelRatio + 0.06);
+        if (fps < 43) {
+          this.adaptivePixelRatio = Math.max(0.7, this.adaptivePixelRatio - 0.12);
+          this.adaptiveDetail = this.adaptiveDetail === 'high' ? 'medium' : 'low';
+        } else if (fps > 57) {
+          this.adaptivePixelRatio = Math.min(deviceLimit, this.adaptivePixelRatio + 0.06);
+          this.adaptiveDetail = this.adaptiveDetail === 'low' ? 'medium' : 'high';
+        }
+        this.applySceneDetail(this.adaptiveDetail);
         this.applyPixelRatio();
         this.qualitySampleTime = now; this.qualityFrameCount = 0;
       }
@@ -157,6 +172,13 @@ export class Scene {
           : this.adaptivePixelRatio;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(innerWidth, innerHeight, false);
+  }
+  private applySceneDetail(detail: 'low' | 'medium' | 'high') {
+    const instanceCount = detail === 'low' ? 72 : detail === 'medium' ? 135 : 180;
+    this.vegetationMeshes.forEach((mesh) => { mesh.count = Math.min(instanceCount, mesh.instanceMatrix.count); });
+    if (this.rockMesh) this.rockMesh.count = detail === 'low' ? 12 : detail === 'medium' ? 34 : 55;
+    this.distancePosts.forEach((post, index) => { post.visible = detail !== 'low' || index % 2 === 0; });
+    this.mountains.forEach((mountain, index) => { mountain.visible = detail === 'high' || (detail === 'medium' ? index % 3 !== 0 : index % 2 === 0); });
   }
   private resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.applyPixelRatio(); }
   private makeOpponents() {
@@ -277,16 +299,16 @@ export class Scene {
       dummy.position.set(x, floor + 1.5 * scale, z); dummy.scale.setScalar(scale); dummy.rotation.y = i * 0.7; dummy.updateMatrix(); trunks.setMatrixAt(count, dummy.matrix);
       dummy.position.y = floor + 5 * scale; dummy.updateMatrix(); crowns.setMatrixAt(count, dummy.matrix); crowns.setColorAt(count, crownColors[i % crownColors.length]); count++;
     }
-    trunks.count = count; crowns.count = count; group.add(trunks, crowns);
+    trunks.count = count; crowns.count = count; this.vegetationMeshes.push(trunks, crowns); group.add(trunks, crowns);
     const rocks = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: '#a69b77' }), 55);
     for (let i = 0; i < 55; i++) { const t = i / 55, center = trackCurve.getPointAt(t), tangent = trackCurve.getTangentAt(t).normalize(), right = new THREE.Vector3(tangent.z, 0, -tangent.x).normalize(), side = i % 2 ? 1 : -1, x = center.x + right.x * side * (18 + i % 4 * 3), z = center.z + right.z * side * (18 + i % 4 * 3); dummy.position.set(x, getTerrainHeight(x, z) + 0.3, z); dummy.scale.set(1.3 + i % 3, 0.45 + i % 4 * 0.14, 0.8 + i % 5 * 0.2); dummy.rotation.set(0, i * 2.4, 0); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix); }
-    group.add(rocks);
-    for (let i = 0; i < 19; i++) { const side = i % 2 ? 1 : -1, p = trackCurve.getPointAt(i / 19), tan = trackCurve.getTangentAt(i / 19).normalize(), right = new THREE.Vector3(tan.z, 0, -tan.x).normalize(); const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.35), new THREE.MeshLambertMaterial({ color: '#d4d0bb' })); post.position.copy(p).addScaledVector(right, 14 * side); post.position.y = getTerrainHeight(post.position.x, post.position.z) + 1.15; group.add(post); }
+    this.rockMesh = rocks; group.add(rocks);
+    for (let i = 0; i < 19; i++) { const side = i % 2 ? 1 : -1, p = trackCurve.getPointAt(i / 19), tan = trackCurve.getTangentAt(i / 19).normalize(), right = new THREE.Vector3(tan.z, 0, -tan.x).normalize(); const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.3, 0.35), new THREE.MeshLambertMaterial({ color: '#d4d0bb' })); post.position.copy(p).addScaledVector(right, 14 * side); post.position.y = getTerrainHeight(post.position.x, post.position.z) + 1.15; group.add(post); this.distancePosts.push(post); }
     this.scene.add(group); this.addMountains();
   }
   private addMountains() {
     const geo = new THREE.IcosahedronGeometry(1, 1), mats = ['#84957b', '#92a184', '#74866e'].map(color => new THREE.MeshLambertMaterial({ color, flatShading: true }));
-    for (let i = 0; i < 34; i++) { const a = i * 2 * Math.PI / 34, r = 1250 + i % 4 * 135, x = Math.cos(a) * r, z = Math.sin(a) * r, mountain = new THREE.Mesh(geo, mats[i % mats.length]); mountain.position.set(x, getTerrainHeight(x, z) + 95 + i % 7 * 19, z); mountain.scale.set(95 + i % 5 * 24, 115 + i % 7 * 22, 75 + i % 4 * 18); this.scene.add(mountain); }
+    for (let i = 0; i < 34; i++) { const a = i * 2 * Math.PI / 34, r = 1250 + i % 4 * 135, x = Math.cos(a) * r, z = Math.sin(a) * r, mountain = new THREE.Mesh(geo, mats[i % mats.length]); mountain.position.set(x, getTerrainHeight(x, z) + 95 + i % 7 * 19, z); mountain.scale.set(95 + i % 5 * 24, 115 + i % 7 * 22, 75 + i % 4 * 18); this.mountains.push(mountain); this.scene.add(mountain); }
   }
   private makeCar() {
     const red = new THREE.MeshStandardMaterial({ color: '#d83d32', roughness: 0.66, flatShading: true }), dark = new THREE.MeshStandardMaterial({ color: '#171b1b', roughness: 0.92, flatShading: true }), carbon = new THREE.MeshStandardMaterial({ color: '#303635', roughness: 0.95, flatShading: true }), gold = new THREE.MeshStandardMaterial({ color: '#e2bc48', roughness: 0.72, metalness: 0.28 }), white = new THREE.MeshStandardMaterial({ color: '#f0ead8', roughness: 0.7 });
