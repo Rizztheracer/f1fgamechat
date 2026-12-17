@@ -31,11 +31,11 @@ The model treats front and rear axles as combined tire-force groups. Tire wear i
 
 ## Rendering and performance
 
-Graphics quality can be set to Auto, Low, Medium, or High in the setup panel. The setting changes renderer pixel ratio only, leaving fixed-step physics unchanged. Auto samples frame rate every 2.5 seconds, lowering resolution below 43 FPS and cautiously raising it above 57 FPS within device limits. Low caps pixel ratio at 0.75 for lower-end hardware; Medium caps it at 1.0; High uses the device ratio up to 1.4. The selected mode is saved in browser storage.
+Graphics quality can be set to Auto, Low, Medium, or High in the setup panel. Graphics changes renderer pixel ratio and environment density, leaving fixed-step physics unchanged. Auto samples frame rate every 2.5 seconds; below 43 FPS it lowers resolution and scenery density, and above 57 FPS it restores detail gradually. Low uses fewer trees, rocks, distance posts, and mountains and caps pixel ratio at 0.75; Medium uses about three quarters of trees, most rocks, and a reduced mountain ring while capping pixel ratio at 1.0; High draws the full authored environment and uses the device ratio up to 1.4. The selected mode is saved in browser storage.
 
 The cockpit camera shows a modeled steering wheel, shift controls, and a small canvas-driven speed/gear/RPM display. Instrument texture updates are limited to about 7.5 Hz and only run in cockpit view.
 
-The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection checks 57 nearby segments per physics step and searches the full 1,024-segment circuit only after a large off-track excursion. Staying near the previous projection prevents progress jumps at the schematic Suzuka crossover. Environment LOD, scenery density scaling, and automatic shadow adjustment are not implemented yet; the scene currently disables shadow maps.
+The scene reuses geometries, instances trees, rocks, and 1,600 alternating curb tiles in two draw calls, limits device pixel ratio to 1.4, and uses a 72 by 72 vertex terrain mesh. Track projection checks 57 nearby segments per physics step and searches the full 1,024-segment circuit only after a large off-track excursion. Staying near the previous projection prevents progress jumps at the schematic Suzuka crossover. Per-object LOD and shadow quality controls are not implemented; shadow maps are disabled across all graphics modes.
 
 ## Build and deploy
 
