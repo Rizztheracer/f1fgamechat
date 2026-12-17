@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { Vehicle } from './vehicle';
 import { getTerrainHeight, getTrackPose, trackCurve, trackLength, trackName } from './track';
 
+export type GraphicsQuality = 'auto' | 'low' | 'medium' | 'high';
+
 export class Scene {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -29,10 +31,14 @@ export class Scene {
   private readonly roadPoints = 1100;
   private lastTime = performance.now();
   private readonly focus = new THREE.Vector3();
+  private graphicsQuality: GraphicsQuality = 'auto';
+  private adaptivePixelRatio = 1.05;
+  private qualitySampleTime = performance.now();
+  private qualityFrameCount = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4));
+    this.applyPixelRatio();
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.renderer.shadowMap.enabled = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -65,6 +71,11 @@ export class Scene {
 
   get cockpit() { return this.cameraMode === 2; }
   get cameraName() { return ['CHASE', 'FAR', 'COCKPIT', 'NOSE'][this.cameraMode]; }
+  setGraphicsQuality(quality: GraphicsQuality) {
+    this.graphicsQuality = quality;
+    if (quality === 'auto') this.adaptivePixelRatio = Math.min(devicePixelRatio || 1, 1.05);
+    this.applyPixelRatio();
+  }
   toggleCamera() { this.cameraMode = (this.cameraMode + 1) % 4; this.camera.fov = this.cameraMode === 2 ? 84 : this.cameraMode === 3 ? 76 : this.cameraMode === 1 ? 62 : 68; this.camera.updateProjectionMatrix(); }
   setStartLights(countdown: number | null) {
     this.startLights.forEach((light, i) => {
@@ -81,6 +92,18 @@ export class Scene {
   render(vehicle: Vehicle, rivals: Vehicle[] = []) {
     const pose = vehicle.pose, position = pose.position;
     const now = performance.now(), frameSeconds = Math.min((now - this.lastTime) / 1000, 0.05);
+    if (this.graphicsQuality === 'auto') {
+      this.qualityFrameCount++;
+      const sampleDuration = now - this.qualitySampleTime;
+      if (sampleDuration >= 2500) {
+        const fps = this.qualityFrameCount * 1000 / sampleDuration;
+        const deviceLimit = Math.min(devicePixelRatio || 1, 1.35);
+        if (fps < 43) this.adaptivePixelRatio = Math.max(0.7, this.adaptivePixelRatio - 0.12);
+        else if (fps > 57) this.adaptivePixelRatio = Math.min(deviceLimit, this.adaptivePixelRatio + 0.06);
+        this.applyPixelRatio();
+        this.qualitySampleTime = now; this.qualityFrameCount = 0;
+      }
+    }
     this.carShadow.position.set(position.x, position.y + 0.024, position.z);
     this.car.position.copy(position); this.car.position.y += 0.48; this.car.rotation.y = pose.heading;
     this.car.rotation.z = -vehicle.steering * 0.035;
@@ -126,7 +149,16 @@ export class Scene {
     this.lastTime = now; this.renderer.render(this.scene, this.camera);
   }
 
-  private resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.4)); this.renderer.setSize(innerWidth, innerHeight, false); }
+  private applyPixelRatio() {
+    const deviceLimit = Math.min(devicePixelRatio || 1, 1.4);
+    const ratio = this.graphicsQuality === 'low' ? Math.min(deviceLimit, 0.75)
+      : this.graphicsQuality === 'medium' ? Math.min(deviceLimit, 1)
+        : this.graphicsQuality === 'high' ? deviceLimit
+          : this.adaptivePixelRatio;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(innerWidth, innerHeight, false);
+  }
+  private resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.applyPixelRatio(); }
   private makeOpponents() {
     const liveries = ['#4e8fd5', '#e4e1d3', '#52a887', '#b06dc1'];
     for (let i = 0; i < liveries.length; i++) {
@@ -338,3 +370,4 @@ export class Scene {
     texture.needsUpdate = true;
   }
 }
+
